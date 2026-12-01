@@ -334,9 +334,6 @@ it('will not let one code create a second account', function (): void {
         ->call('create')
         ->assertHasNoFormErrors();
 
-    // Past the resend cooldown, so a second code may be asked for at all.
-    $this->travel((int) config('otp.resend_cooldown') + 1)->seconds();
-
     $second = Livewire::test(CreateUser::class)
         ->fillForm(['name' => 'Second Account', 'email' => 'second@example.com'])
         ->call('create')
@@ -351,7 +348,7 @@ it('will not let one code create a second account', function (): void {
     expect(User::query()->where('email', 'second@example.com')->exists())->toBeFalse();
 });
 
-it('will not issue a second code before the cooldown is up', function (): void {
+it('issues a second code straight away, with no wait', function (): void {
     Notification::fake();
 
     enterProductTeamPanel();
@@ -361,11 +358,10 @@ it('will not issue a second code before the cooldown is up', function (): void {
         'email' => 'nadia@example.com',
     ]);
 
-    // Straight back for another, well inside the cooldown.
     Livewire::test(CreateUser::class)
         ->fillForm(['name' => 'Second Account', 'email' => 'second@example.com'])
         ->call('create')
-        ->assertSet('hasRequestedCode', false);
+        ->assertSet('hasRequestedCode', true);
 });
 
 it('sends no code for details that would be rejected anyway', function (?string $email): void {

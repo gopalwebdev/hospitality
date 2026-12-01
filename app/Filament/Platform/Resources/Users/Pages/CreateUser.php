@@ -3,7 +3,6 @@
 namespace App\Filament\Platform\Resources\Users\Pages;
 
 use App\Actions\OneTimePasswords\SendOneTimePassword;
-use App\Actions\OneTimePasswords\ThrottleOneTimePasswordRequests;
 use App\Actions\OneTimePasswords\VerifyOneTimePassword;
 use App\Actions\Users\CreateUserAccount;
 use App\Filament\Platform\Resources\Users\UserResource;
@@ -107,18 +106,6 @@ class CreateUser extends CreateRecord
         $this->validateAccountDetails();
 
         $confirmer = $this->confirmer();
-
-        $outcome = app(ThrottleOneTimePasswordRequests::class)($confirmer->email);
-
-        if (! $outcome->mayIssueCode()) {
-            Notification::make()
-                ->title('Hold on')
-                ->body($outcome->message())
-                ->warning()
-                ->send();
-
-            return;
-        }
 
         app(SendOneTimePassword::class)($confirmer);
 

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\SignInCodeNotification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
  * Issues a fresh sign-in code for a user and delivers it.
@@ -58,7 +59,14 @@ class SendOneTimePassword
      */
     private function deliver(User $user, OneTimePassword $oneTimePassword, string $code): void
     {
-        $user->notify(new SignInCodeNotification($code, (int) config('otp.ttl')));
+        try {
+            $user->notify(new SignInCodeNotification($code, (int) config('otp.ttl')));
+        } catch (TransportExceptionInterface $exception) {
+            // Nobody received this code, so it must not be resumable.
+            $oneTimePassword->forceFill(['consumed_at' => now()])->save();
+
+            throw $exception;
+        }
 
         if (! config('otp.log_codes')) {
             return;

@@ -30,30 +30,14 @@ return [
     | Maximum Attempts
     |--------------------------------------------------------------------------
     |
-    | How many wrong guesses a single code tolerates before it is burnt. This
-    | is what keeps a short numeric code out of reach of brute force.
+    | How many wrong guesses a single code tolerates before it is burnt. With
+    | no limit on how often a code may be asked for, this is what keeps a
+    | short numeric code out of reach of brute force. A burnt code costs
+    | nobody a wait: a new one can be requested straight away.
     |
     */
 
     'max_attempts' => (int) env('OTP_MAX_ATTEMPTS', 5),
-
-    /*
-    |--------------------------------------------------------------------------
-    | Request Limits
-    |--------------------------------------------------------------------------
-    |
-    | How many codes one address may ask for within "window" seconds, and how
-    | long it must wait between requests. These are keyed on the address rather
-    | than on an account, so the limit behaves identically whether or not an
-    | account exists and gives nothing away.
-    |
-    */
-
-    'max_sends' => (int) env('OTP_MAX_SENDS', 20),
-
-    'resend_cooldown' => (int) env('OTP_RESEND_COOLDOWN', 120),
-
-    'send_window' => (int) env('OTP_SEND_WINDOW', 600),
 
     /*
     |--------------------------------------------------------------------------

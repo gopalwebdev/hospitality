@@ -9,7 +9,13 @@ use App\Models\Tenant;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Exceptions;
+use Illuminate\Support\Facades\Mail;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mailer\SentMessage;
+use Symfony\Component\Mailer\Transport\AbstractTransport;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -71,56 +77,66 @@ it('asks for an address before it asks for a code', function (Closure $setUp): v
     [$page] = $setUp();
 
     Livewire::test($page)
-        ->assertSee('Email me a code')
-        ->assertDontSee('Send a new code')
+        ->assertSee('Welcome back')
+        ->assertSee('Continue')
+        ->assertDontSee('Resend code')
         ->assertDontSee('Use a different email');
 })->with('sign-in pages');
 
-it('offers to sign in, not to send another first code, once a code is out', function (Closure $setUp): void {
+it('asks for the code, naming the address it went to, once a code is out', function (Closure $setUp): void {
     [$page, $user] = $setUp();
 
     Livewire::test($page)
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
-        ->assertSee('Enter your code')
+        ->assertSee('Check your email')
+        ->assertSee($user->email)
         ->assertSee('Sign in')
-        ->assertSee('You can ask for a new code in')
-        ->assertDontSee('Send a new code')
+        ->assertSee('Resend code')
         ->assertSee('Use a different email')
-        ->assertDontSee('Email me a code');
+        ->assertFormFieldHidden('email');
 })->with('sign-in pages');
 
-it('offers a new code only once the resend cooldown has passed', function (): void {
+it('sends a new code at once, and only the newest one works', function (): void {
     Filament::setCurrentPanel(FilamentPanel::Platform->value);
     $user = platformAdmin();
 
     $component = Livewire::test(PlatformLogin::class)
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
-        ->assertDontSee('Send a new code');
+        ->call('resendCode')
+        ->assertNotified('New code sent');
 
-    $this->travel((int) config('otp.resend_cooldown') - 1)->seconds();
-    $component->call('$refresh')->assertDontSee('Send a new code');
+    [$firstCode, $secondCode] = ($this->readCodes)();
 
-    $this->travel(1)->seconds();
-    $component->call('$refresh')
-        ->assertSee('Send a new code')
-        ->assertDontSee('You can ask for a new code in');
-});
+    if ($firstCode === $secondCode) {
+        $this->markTestSkipped('Both codes happen to be the same.');
+    }
 
-it('disables the address once a code is out and still signs in with it', function (): void {
-    Filament::setCurrentPanel(FilamentPanel::Platform->value);
-    $user = platformAdmin();
+    $component
+        ->fillForm(['code' => $firstCode])
+        ->call('authenticate')
+        ->assertHasFormErrors(['code']);
 
-    Livewire::test(PlatformLogin::class)
-        ->fillForm(['email' => $user->email])
-        ->call('requestCode')
-        ->assertFormFieldDisabled('email')
-        ->fillForm(['code' => ($this->readCodes)()[0]])
+    $component
+        ->fillForm(['code' => $secondCode])
         ->call('authenticate')
         ->assertHasNoFormErrors();
 
-    expect(Filament::auth()->id())->toBe($user->id);
+    $this->assertAuthenticatedAs($user);
+});
+
+it('signs in only the address the code was sent to', function (): void {
+    Filament::setCurrentPanel(FilamentPanel::Platform->value);
+    $user = platformAdmin();
+
+    $component = Livewire::test(PlatformLogin::class)
+        ->fillForm(['email' => $user->email])
+        ->call('requestCode')
+        ->assertSet('codeSentTo', $user->email);
+
+    expect(fn () => $component->set('codeSentTo', 'someone-else@example.com'))
+        ->toThrow(CannotUpdateLockedPropertyException::class);
 });
 
 it('submits the code rather than asking for another one', function (Closure $setUp): void {
@@ -216,54 +232,33 @@ it('sends a new code without the code field being filled in', function (): void 
     Filament::setCurrentPanel(FilamentPanel::Platform->value);
     $user = platformAdmin();
 
-    $component = Livewire::test(PlatformLogin::class)
-        ->fillForm(['email' => $user->email])
-        ->call('requestCode');
-
-    $this->travel((int) config('otp.resend_cooldown') + 1)->seconds();
-
-    // The code field is visible and required by now, but asking for a
+    // The code field is visible and required on step two, but asking for a
     // replacement must not trip over it being empty.
-    $component->call('requestCode')->assertHasNoFormErrors();
+    Livewire::test(PlatformLogin::class)
+        ->fillForm(['email' => $user->email])
+        ->call('requestCode')
+        ->call('resendCode')
+        ->assertHasNoFormErrors();
 
     expect(($this->readCodes)())->toHaveCount(2);
 });
 
-it('turns down a second code asked for inside the cooldown', function (): void {
+it('never makes anyone wait, however many codes they ask for', function (): void {
     Filament::setCurrentPanel(FilamentPanel::Platform->value);
     $user = platformAdmin();
-
-    Livewire::test(PlatformLogin::class)
-        ->fillForm(['email' => $user->email])
-        ->call('requestCode')
-        ->call('requestCode')
-        ->assertHasNoFormErrors();
-
-    expect(($this->readCodes)())->toHaveCount(1);
-});
-
-it('stops issuing codes once the allowance is used up', function (): void {
-    Filament::setCurrentPanel(FilamentPanel::Platform->value);
-    $user = platformAdmin();
-
-    // Pinned rather than read from config: the live allowance is wide while
-    // sign-in email is being sorted out, and a loop that long runs into
-    // Filament's own per-minute limit on the page instead of this one.
-    config()->set('otp.max_sends', 3);
-    config()->set('otp.resend_cooldown', 30);
-
-    $maxSends = (int) config('otp.max_sends');
 
     $component = Livewire::test(PlatformLogin::class)
         ->fillForm(['email' => $user->email]);
 
-    // One more request than the allowance, each after the cooldown has passed.
-    for ($request = 0; $request <= $maxSends; $request++) {
-        $component->call('requestCode');
-        $this->travel((int) config('otp.resend_cooldown') + 1)->seconds();
+    for ($request = 0; $request < 10; $request++) {
+        $component->call('startOver')
+            ->fillForm(['email' => $user->email])
+            ->call('requestCode')
+            ->assertHasNoFormErrors()
+            ->assertSet('hasRequestedCode', true);
     }
 
-    expect(($this->readCodes)())->toHaveCount($maxSends);
+    expect(($this->readCodes)())->toHaveCount(10);
 });
 
 it('goes back to the address step on request', function (): void {
@@ -285,49 +280,28 @@ it('goes back to the address step on request', function (): void {
 |--------------------------------------------------------------------------
 */
 
-it('keeps the sign-in button disabled until every digit is typed', function (string $code, bool $isEnabled): void {
-    Filament::setCurrentPanel(FilamentPanel::Platform->value);
-    $user = platformAdmin();
+it('signs in as soon as the last digit is typed or a code is pasted', function (Closure $setUp): void {
+    [$page, $user] = $setUp();
 
-    $component = Livewire::test(PlatformLogin::class)
+    Livewire::test($page)
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
-        ->fillForm(['email' => $user->email, 'code' => $code])
-        ->assertSee('Sign in');
+        ->assertSeeHtml('shouldSubmitOnCompletion: true')
+        ->assertSeeHtml('x-on:paste.prevent="distribute(')
+        ->assertSeeHtml('focusInput(0)');
+})->with('sign-in pages');
 
-    // The disabled submit button, as rendered. Filament's action assertions
-    // only reach actions registered on the component, and these live in the
-    // form's footer schema.
-    $disabledSubmitButton = 'disabled="disabled" type="submit"';
-
-    $isEnabled
-        ? $component->assertDontSeeHtml($disabledSubmitButton)
-        : $component->assertSeeHtml($disabledSubmitButton);
-})->with([
-    'nothing typed' => ['', false],
-    'half a code' => ['123', false],
-    'one digit short' => ['12345', false],
-    'every digit' => ['123456', true],
-]);
-
-it('redraws the sign-in button rather than patching it once the code is complete', function (): void {
+it('draws each step its own button row', function (): void {
     Filament::setCurrentPanel(FilamentPanel::Platform->value);
     $user = platformAdmin();
 
-    // Patched in place, the button kept the aria-disabled="true" it was first
-    // drawn with, and Filament's click guard swallowed every click on it.
-    // Each step gets a row of its own too: going back to the address step
-    // used to patch the disabled sign-in button into "Email me a code".
     Livewire::test(PlatformLogin::class)
-        ->assertSeeHtml('.form-actions-email-waiting"')
+        ->assertSeeHtml('.form-actions-email"')
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
-        ->assertSeeHtml('.form-actions-code-waiting"')
-        ->fillForm(['email' => $user->email, 'code' => '123456'])
-        ->assertSeeHtml('.form-actions-code-ready"')
-        ->assertDontSeeHtml('.form-actions-code-waiting"')
+        ->assertSeeHtml('.form-actions-code"')
         ->call('startOver')
-        ->assertSeeHtml('.form-actions-email-waiting"');
+        ->assertSeeHtml('.form-actions-email"');
 });
 
 it('says how many digits the code has', function (): void {
@@ -581,49 +555,22 @@ it('will not let a code be used twice', function (): void {
 it('will not accept a code against a swapped-in address', function (): void {
     Filament::setCurrentPanel(FilamentPanel::Platform->value);
     $user = platformAdmin();
+    $other = platformAdmin();
 
     $component = Livewire::test(PlatformLogin::class)
         ->fillForm(['email' => $user->email])
         ->call('requestCode');
 
-    $code = ($this->readCodes)()[0];
-
-    // The address is read-only on screen, so this is someone editing the
-    // request. The code belongs to another address and must not be honoured.
+    // Someone editing the request to name another address. The address
+    // signed in with is the locked one the code went to, never the form's.
     $component
-        ->fillForm(['email' => 'nobody@example.com', 'code' => $code])
-        ->call('authenticate')
-        ->assertHasFormErrors(['code']);
+        ->fillForm(['email' => $other->email, 'code' => ($this->readCodes)()[0]])
+        ->call('authenticate');
 
-    $this->assertGuest();
-});
-
-it('takes someone back to the code they already hold when they ask again too soon', function (): void {
-    Filament::setCurrentPanel(FilamentPanel::Platform->value);
-    $user = platformAdmin();
-
-    $component = Livewire::test(PlatformLogin::class)
-        ->fillForm(['email' => $user->email])
-        ->call('requestCode');
-
-    $sentAt = $component->get('codeSentAt');
-    $this->travel(30)->seconds();
-
-    $component
-        ->call('startOver')
-        ->fillForm(['email' => $user->email])
-        ->call('requestCode')
-        ->assertSet('hasRequestedCode', true)
-        ->assertSet('codeSentAt', $sentAt)
-        ->fillForm(['code' => ($this->readCodes)()[0]])
-        ->call('authenticate')
-        ->assertHasNoFormErrors();
-
-    expect(($this->readCodes)())->toHaveCount(1);
     $this->assertAuthenticatedAs($user);
 });
 
-it('holds someone on the first step when the code they hold is no longer usable', function (): void {
+it('clears the boxes after a wrong code so the next try starts clean', function (): void {
     Filament::setCurrentPanel(FilamentPanel::Platform->value);
     $user = platformAdmin();
 
@@ -631,14 +578,61 @@ it('holds someone on the first step when the code they hold is no longer usable'
         ->fillForm(['email' => $user->email])
         ->call('requestCode');
 
-    $user->oneTimePasswords()->update(['consumed_at' => now()]);
+    $wrongCode = str_pad((string) (((int) ($this->readCodes)()[0] + 1) % 1000000), 6, '0', STR_PAD_LEFT);
 
     $component
-        ->call('startOver')
+        ->fillForm(['code' => $wrongCode])
+        ->call('authenticate')
+        ->assertHasFormErrors(['code'])
+        ->assertSet('data.code', null);
+});
+
+it('replaces a code burnt by wrong guesses straight away', function (): void {
+    Filament::setCurrentPanel(FilamentPanel::Platform->value);
+    $user = platformAdmin();
+
+    $component = Livewire::test(PlatformLogin::class)
+        ->fillForm(['email' => $user->email])
+        ->call('requestCode');
+
+    $user->oneTimePasswords()->update(['attempts' => (int) config('otp.max_attempts')]);
+
+    $component->call('resendCode')
+        ->fillForm(['code' => ($this->readCodes)()[1]])
+        ->call('authenticate')
+        ->assertHasNoFormErrors();
+
+    $this->assertAuthenticatedAs($user);
+});
+
+it('says so when the email service refuses the code', function (): void {
+    Exceptions::fake();
+    Mail::extend('refusing', fn (): AbstractTransport => new class extends AbstractTransport
+    {
+        protected function doSend(SentMessage $message): void
+        {
+            throw new TransportException('525 5.7.1 Unauthorized IP address');
+        }
+
+        public function __toString(): string
+        {
+            return 'refusing';
+        }
+    });
+    config()->set('mail.mailers.refusing', ['transport' => 'refusing']);
+    config()->set('mail.default', 'refusing');
+
+    Filament::setCurrentPanel(FilamentPanel::Platform->value);
+    $user = platformAdmin();
+
+    Livewire::test(PlatformLogin::class)
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
         ->assertSet('hasRequestedCode', false)
-        ->assertNotified('Hold on');
+        ->assertHasFormErrors(['email']);
 
-    expect(($this->readCodes)())->toHaveCount(1);
+    Exceptions::assertReported(TransportException::class);
+
+    // The code nobody received is retired.
+    expect($user->oneTimePasswords()->live()->exists())->toBeFalse();
 });
