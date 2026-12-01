@@ -70,7 +70,7 @@ class Location extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeActive(Builder $query): void
     {
@@ -78,7 +78,7 @@ class Location extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeOfKind(Builder $query, LocationKind $kind): void
     {
@@ -86,7 +86,7 @@ class Location extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeInReadingOrder(Builder $query): void
     {

@@ -53,7 +53,7 @@ class TenantForm
                             ->unique(ignoreRecord: true)
                             ->rule('regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/')
                             ->prefixIcon(Heroicon::OutlinedGlobeAlt)
-                            ->suffix(fn (): string => '.'.config('app.domain'))
+                            ->suffix(fn (): string => '.'.config()->string('app.domain'))
                             ->helperText('Lowercase letters, numbers and hyphens. This becomes the address guests scan into.')
                             ->validationMessages([
                                 'regex' => 'Use lowercase letters, numbers and hyphens only.',
@@ -95,7 +95,7 @@ class TenantForm
                             ->numeric()
                             ->integer()
                             ->minValue(1)
-                            ->default(fn (): int => (int) config('tenants.default_max_owners'))
+                            ->default(fn (): int => config()->integer('tenants.default_max_owners'))
                             ->required()
                             ->helperText('At least one tenant owner is required.')
                             ->rule(fn (?Tenant $record): Closure => self::notBelowCurrentHolders($record, RoleEnum::Owner)),
@@ -107,7 +107,7 @@ class TenantForm
                             ->numeric()
                             ->integer()
                             ->minValue(1)
-                            ->default(fn (): int => (int) config('tenants.default_max_staff'))
+                            ->default(fn (): int => config()->integer('tenants.default_max_staff'))
                             ->required()
                             ->helperText('How many floor staff accounts this tenant may have at once.')
                             ->rule(fn (?Tenant $record): Closure => self::notBelowCurrentHolders($record, RoleEnum::Staff)),
@@ -210,15 +210,13 @@ class TenantForm
      */
     private static function typeIcons(): array
     {
-        return array_reduce(
-            TenantType::cases(),
-            static function (array $icons, TenantType $type): array {
-                $icons[$type->value] = $type->icon();
+        $icons = [];
 
-                return $icons;
-            },
-            [],
-        );
+        foreach (TenantType::cases() as $type) {
+            $icons[$type->value] = $type->icon();
+        }
+
+        return $icons;
     }
 
     /**
@@ -237,7 +235,7 @@ class TenantForm
             }
 
             $current = $record->roleHolderCount($role);
-            $limit = (int) $value;
+            $limit = is_numeric($value) ? (int) $value : 0;
 
             if ($current <= $limit) {
                 return;

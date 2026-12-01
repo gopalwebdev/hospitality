@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Resources\TaxCodes\Tables;
 
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Tenant\Resources\TaxCodes\Schemas\TaxCodeForm;
 use App\Models\TaxCode;
@@ -59,8 +60,8 @@ class TaxCodesTable
                     ->iconButton()
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->tooltip(__('panel.shared.edit'))
-                    ->mutateRecordDataUsing(fn (array $data): array => TaxCodeForm::fillValue($data))
-                    ->mutateDataUsing(fn (array $data): array => TaxCodeForm::storeValue($data)),
+                    ->mutateRecordDataUsing(fn (array $data): array => TaxCodeForm::fillValue(FormData::fields($data)))
+                    ->mutateDataUsing(fn (array $data): array => TaxCodeForm::storeValue(FormData::fields($data))),
 
                 DeleteAction::make()
                     ->iconButton()

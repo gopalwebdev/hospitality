@@ -33,7 +33,7 @@ function numberedSetup(): array
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 0);
 
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $item = MenuItem::factory()
         ->inCategory(MenuCategory::factory()->inMenu($menu)->create())
         ->create(['price' => 10000]);
@@ -46,7 +46,7 @@ function numberedSetup(): array
  */
 function oneOf(MenuItem $item): array
 {
-    return [['key' => 'item:'.$item->getKey(), 'type' => 'item', 'id' => $item->getKey(), 'quantity' => 1, 'choices' => []]];
+    return [['key' => 'item:'.$item->id, 'type' => 'item', 'id' => $item->id, 'quantity' => 1, 'choices' => []]];
 }
 
 it('counts a tenant\'s orders from one, whatever their ids are', function (): void {
@@ -63,7 +63,7 @@ it('counts a tenant\'s orders from one, whatever their ids are', function (): vo
     expect($first->number)->toBe(1)
         ->and($second->number)->toBe(2)
         // The id kept climbing past the other tenant's; the number did not.
-        ->and($first->getKey())->toBeGreaterThan(2);
+        ->and($first->id)->toBeGreaterThan(2);
 });
 
 it('starts again at one the next day', function (): void {
@@ -107,7 +107,7 @@ it('keeps its number when the order is changed', function (): void {
         tenant: $tenant,
         order: $order,
         menu: $menu,
-        lines: [['key' => 'item:'.$item->getKey(), 'type' => 'item', 'id' => $item->getKey(), 'quantity' => 3, 'choices' => []]],
+        lines: [['key' => 'item:'.$item->id, 'type' => 'item', 'id' => $item->id, 'quantity' => 3, 'choices' => []]],
     );
 
     // ReviseOrder replaces what is on an order and keeps its number — the
@@ -125,7 +125,7 @@ it('hands the same day two different numbers, never one twice', function (): voi
     expect(app(NextOrderNumber::class)($tenant)['number'])->toBe(1);
 
     Order::factory()->create([
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
         'number' => 7,
         'numbered_on' => Date::now()->startOfDay(),
     ]);

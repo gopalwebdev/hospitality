@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-Route::domain('{tenant}.'.config('app.domain'))->group(function (): void {
+Route::domain('{tenant}.'.config()->string('app.domain'))->group(function (): void {
     /*
      * The guest app: what a diner reads at the table, reached by QR code, and
      * installable so a guest who comes back keeps it on their home screen.

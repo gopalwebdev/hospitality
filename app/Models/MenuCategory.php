@@ -111,7 +111,7 @@ class MenuCategory extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeTopLevel(Builder $query): void
     {
@@ -119,7 +119,7 @@ class MenuCategory extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeSubCategories(Builder $query): void
     {
@@ -129,7 +129,7 @@ class MenuCategory extends Model
     /**
      * A subdivision shows only while its parent does.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeActive(Builder $query): void
     {
@@ -140,7 +140,7 @@ class MenuCategory extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeInMenuOrder(Builder $query): void
     {

@@ -5,7 +5,6 @@ use App\Enums\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Filament\Facades\Filament;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -29,7 +28,7 @@ it('serves the product team panel on the root domain', function (): void {
 });
 
 it('serves each panel from the path its enum declares', function (FilamentPanel $panel): void {
-    expect(Filament::getPanel($panel->value)->getPath())->toBe($panel->path());
+    expect(panelOf($panel)->getPath())->toBe($panel->path());
 })->with(FilamentPanel::cases());
 
 it('sends a guest on the product team panel to its own sign-in', function (): void {
@@ -139,7 +138,7 @@ it('gates the product team panel on the is_admin column alone', function (): voi
 
     $user->forceFill(['is_admin' => true])->save();
 
-    $this->actingAs($user->fresh())
+    $this->actingAs($user->refresh())
         ->get('http://hospitality.test/dashboard')
         ->assertOk();
 });
@@ -214,7 +213,7 @@ it('shows the generic panel name before anyone signs in', function (): void {
 
     $this->get('http://t1.hospitality.test/dashboard/login')
         ->assertOk()
-        ->assertSee(config('app.name'))
+        ->assertSee(config()->string('app.name'))
         ->assertDontSee('Spice Garden');
 });
 
@@ -228,7 +227,7 @@ it("shows the tenant's own name once someone is signed in", function (): void {
         ->get('http://t1.hospitality.test/dashboard')
         ->assertOk()
         ->assertSee('Spice Garden')
-        ->assertDontSee(config('app.name'));
+        ->assertDontSee(config()->string('app.name'));
 });
 
 it('gives an admin no tenant menu to switch tenants from', function (): void {

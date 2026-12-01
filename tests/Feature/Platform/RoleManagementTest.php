@@ -91,8 +91,8 @@ it('creates a role with the permissions it is given', function (): void {
     Livewire::test(CreateRole::class)
         ->fillForm([
             'name' => 'kitchen-porter',
-            RoleForm::statePathFor(PermissionGroup::Menu) => [$menuView->getKey()],
-            RoleForm::statePathFor(PermissionGroup::Orders) => [$orderManage->getKey()],
+            RoleForm::statePathFor(PermissionGroup::Menu) => [$menuView->id],
+            RoleForm::statePathFor(PermissionGroup::Orders) => [$orderManage->id],
         ])
         ->call('create')
         ->assertHasNoFormErrors();
@@ -108,10 +108,10 @@ it('updates a custom role', function (): void {
     $menuView = Permission::query()->where('name', PermissionEnum::MenuView->value)->sole();
     enterProductTeamPanel();
 
-    Livewire::test(EditRole::class, ['record' => $role->getKey()])
+    Livewire::test(EditRole::class, ['record' => $role->id])
         ->fillForm([
             'name' => 'porter',
-            RoleForm::statePathFor(PermissionGroup::Menu) => [$menuView->getKey()],
+            RoleForm::statePathFor(PermissionGroup::Menu) => [$menuView->id],
         ])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -124,10 +124,10 @@ it('deletes a custom role that nothing depends on', function (): void {
     $role = Role::factory()->create();
     enterProductTeamPanel();
 
-    Livewire::test(EditRole::class, ['record' => $role->getKey()])
+    Livewire::test(EditRole::class, ['record' => $role->id])
         ->callAction('delete');
 
-    expect(Role::query()->whereKey($role->getKey())->exists())->toBeFalse();
+    expect(Role::query()->whereKey($role->id)->exists())->toBeFalse();
 });
 
 /*
@@ -155,7 +155,7 @@ it('refuses to delete a role a user holds', function (): void {
     Livewire::test(ListRoles::class)
         ->assertTableActionHidden('delete', $role);
 
-    expect(Role::query()->whereKey($role->getKey())->exists())->toBeTrue();
+    expect(Role::query()->whereKey($role->id)->exists())->toBeTrue();
 });
 
 it('refuses to delete a role that still holds permissions', function (): void {
@@ -185,8 +185,8 @@ it('refuses to delete a role in use from anywhere', function (): void {
     expect(fn () => $stocked->delete())
         ->toThrow(LogicException::class, 'A role holding permissions may not be deleted.');
 
-    expect(Role::query()->whereKey($held->getKey())->exists())->toBeTrue()
-        ->and(Role::query()->whereKey($stocked->getKey())->exists())->toBeTrue();
+    expect(Role::query()->whereKey($held->id)->exists())->toBeTrue()
+        ->and(Role::query()->whereKey($stocked->id)->exists())->toBeTrue();
 });
 
 it('deletes a role once nothing depends on it any more', function (): void {
@@ -206,10 +206,10 @@ it('deletes a role once nothing depends on it any more', function (): void {
     expect($role->refresh()->undeletableReason())->toBeNull()
         ->and(RoleResource::canDelete($role))->toBeTrue();
 
-    Livewire::test(EditRole::class, ['record' => $role->getKey()])
+    Livewire::test(EditRole::class, ['record' => $role->id])
         ->callAction('delete');
 
-    expect(Role::query()->whereKey($role->getKey())->exists())->toBeFalse();
+    expect(Role::query()->whereKey($role->id)->exists())->toBeFalse();
 });
 
 it('says on the table why a role cannot be deleted', function (): void {
@@ -242,19 +242,19 @@ it('syncs a role\'s permissions so a check answers from the new set immediately'
     // answer standing for the rest of the request.
     expect($user->can(PermissionEnum::MenuManage->value))->toBeFalse();
 
-    Livewire::test(EditRole::class, ['record' => $role->getKey()])
-        ->fillForm([RoleForm::statePathFor(PermissionGroup::Menu) => [$menuManage->getKey()]])
+    Livewire::test(EditRole::class, ['record' => $role->id])
+        ->fillForm([RoleForm::statePathFor(PermissionGroup::Menu) => [$menuManage->id]])
         ->call('save')
         ->assertHasNoFormErrors();
 
-    expect($user->fresh()->can(PermissionEnum::MenuManage->value))->toBeTrue();
+    expect($user->fresh()?->can(PermissionEnum::MenuManage->value))->toBeTrue();
 });
 
 it('sets a built-in role\'s permissions like any other', function (): void {
-    $role = Role::findByName(RoleEnum::Staff->value);
+    $role = roleNamed(RoleEnum::Staff);
     $menuView = Permission::query()->where('name', PermissionEnum::MenuView->value)->sole();
 
-    app(SetRolePermissions::class)($role, [$menuView->getKey()]);
+    app(SetRolePermissions::class)($role, [$menuView->id]);
 
     expect($role->refresh()->permissions->pluck('name')->all())
         ->toBe([PermissionEnum::MenuView->value]);
@@ -324,7 +324,7 @@ it('files a permission added from the panel under Other, and then offers it', fu
     Livewire::test(CreateRole::class)
         ->assertFormFieldExists(
             RoleForm::statePathFor(PermissionGroup::Other),
-            fn (Select $field): bool => array_key_exists((string) $custom->getKey(), $field->getOptions()),
+            fn (Select $field): bool => array_key_exists((string) $custom->id, $field->getOptions()),
         );
 });
 
@@ -373,11 +373,11 @@ it('fills the edit form with each permission in its own category', function (): 
     $orderManage = Permission::query()->where('name', PermissionEnum::OrderManage->value)->sole();
     $roleManage = Permission::query()->where('name', PermissionEnum::RoleManage->value)->sole();
 
-    Livewire::test(EditRole::class, ['record' => $role->getKey()])
+    Livewire::test(EditRole::class, ['record' => $role->id])
         ->assertFormSet([
-            RoleForm::statePathFor(PermissionGroup::Menu) => [$menuView->getKey()],
-            RoleForm::statePathFor(PermissionGroup::Orders) => [$orderManage->getKey()],
-            RoleForm::statePathFor(PermissionGroup::ProductTeam) => [$roleManage->getKey()],
+            RoleForm::statePathFor(PermissionGroup::Menu) => [$menuView->id],
+            RoleForm::statePathFor(PermissionGroup::Orders) => [$orderManage->id],
+            RoleForm::statePathFor(PermissionGroup::ProductTeam) => [$roleManage->id],
             RoleForm::statePathFor(PermissionGroup::People) => [],
         ]);
 });
@@ -388,7 +388,7 @@ it('clears a category when everything in it is unticked', function (): void {
 
     enterProductTeamPanel();
 
-    Livewire::test(EditRole::class, ['record' => $role->getKey()])
+    Livewire::test(EditRole::class, ['record' => $role->id])
         ->fillForm([RoleForm::statePathFor(PermissionGroup::Menu) => []])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -413,7 +413,7 @@ it('ships exactly the roles a tenant needs', function (): void {
 });
 
 it('seeds a guest role that reads the menu and orders for itself', function (): void {
-    $guest = Role::findByName(RoleEnum::Guest->value);
+    $guest = roleNamed(RoleEnum::Guest);
 
     expect($guest->isBuiltIn())->toBeTrue()
         ->and($guest->permissions->pluck('name')->all())->toEqualCanonicalizing([
@@ -426,7 +426,7 @@ it('seeds a guest role that reads the menu and orders for itself', function (): 
 });
 
 it('seeds staff who work orders but do not change the menu', function (): void {
-    $staff = Role::findByName(RoleEnum::Staff->value);
+    $staff = roleNamed(RoleEnum::Staff);
 
     expect($staff->permissions->pluck('name')->all())->toEqualCanonicalizing([
         PermissionEnum::MenuView->value,
@@ -448,7 +448,7 @@ it('seeds staff who work orders but do not change the menu', function (): void {
 });
 
 it('gives a tenant owner everything but the product team\'s own powers', function (): void {
-    $owner = Role::findByName(RoleEnum::Owner->value);
+    $owner = roleNamed(RoleEnum::Owner);
 
     expect($owner->permissions->pluck('name')->all())
         ->toEqualCanonicalizing(array_diff(PermissionEnum::values(), PermissionEnum::productTeamOnlyValues()));
@@ -528,7 +528,7 @@ it('does not spend a query per row working out what may be deleted', function ()
 it('lets the product team edit a built-in role but never delete it', function (RoleEnum $roleEnum): void {
     enterProductTeamPanel();
 
-    $role = Role::findByName($roleEnum->value);
+    $role = roleNamed($roleEnum);
 
     expect($role->isBuiltIn())->toBeTrue()
         ->and(RoleResource::canEdit($role))->toBeTrue()
@@ -536,14 +536,14 @@ it('lets the product team edit a built-in role but never delete it', function (R
 })->with(RoleEnum::cases());
 
 it('changes what a built-in role grants, and keeps the change', function (): void {
-    $role = Role::findByName(RoleEnum::Staff->value);
+    $role = roleNamed(RoleEnum::Staff);
     $menuManage = Permission::query()->where('name', PermissionEnum::MenuManage->value)->sole();
     $menuView = Permission::query()->where('name', PermissionEnum::MenuView->value)->sole();
 
     enterProductTeamPanel();
 
-    Livewire::test(EditRole::class, ['record' => $role->getKey()])
-        ->fillForm([RoleForm::statePathFor(PermissionGroup::Menu) => [$menuView->getKey(), $menuManage->getKey()]])
+    Livewire::test(EditRole::class, ['record' => $role->id])
+        ->fillForm([RoleForm::statePathFor(PermissionGroup::Menu) => [$menuView->id, $menuManage->id]])
         ->call('save')
         ->assertHasNoFormErrors();
 
@@ -557,11 +557,11 @@ it('changes what a built-in role grants, and keeps the change', function (): voi
 });
 
 it('locks the name of a built-in role in the form', function (): void {
-    $role = Role::findByName(RoleEnum::Owner->value);
+    $role = roleNamed(RoleEnum::Owner);
 
     enterProductTeamPanel();
 
-    Livewire::test(EditRole::class, ['record' => $role->getKey()])
+    Livewire::test(EditRole::class, ['record' => $role->id])
         ->assertFormFieldDisabled('name');
 });
 
@@ -570,7 +570,7 @@ it('leaves the name of a custom role editable', function (): void {
 
     enterProductTeamPanel();
 
-    Livewire::test(EditRole::class, ['record' => $role->getKey()])
+    Livewire::test(EditRole::class, ['record' => $role->id])
         ->assertFormFieldEnabled('name');
 });
 
@@ -587,7 +587,7 @@ it('allows editing and deleting a custom role', function (): void {
 it('offers edit but not delete against a built-in role', function (RoleEnum $roleEnum): void {
     enterProductTeamPanel();
 
-    $role = Role::findByName($roleEnum->value);
+    $role = roleNamed($roleEnum);
 
     // Filament authorises a record action against the policy, which
     // Gate::before answers for an admin, so without the explicit check on
@@ -610,25 +610,25 @@ it('offers edit and delete against a custom role', function (): void {
 
 it('opens the edit page for a built-in role', function (): void {
     $user = User::factory()->admin()->create();
-    $role = Role::findByName(RoleEnum::Owner->value);
+    $role = roleNamed(RoleEnum::Owner);
 
     $this->actingAs($user)
-        ->get("http://hospitality.test/dashboard/roles/{$role->getKey()}/edit")
+        ->get("http://hospitality.test/dashboard/roles/{$role->id}/edit")
         ->assertOk();
 });
 
 it('still shows a built-in role read only', function (): void {
     $user = User::factory()->admin()->create();
-    $role = Role::findByName(RoleEnum::Owner->value);
+    $role = roleNamed(RoleEnum::Owner);
 
     $this->actingAs($user)
-        ->get("http://hospitality.test/dashboard/roles/{$role->getKey()}")
+        ->get("http://hospitality.test/dashboard/roles/{$role->id}")
         ->assertOk()
         ->assertSee(RoleEnum::Owner->value);
 });
 
 it('refuses to rename a built-in role from anywhere', function (): void {
-    $role = Role::findByName(RoleEnum::Owner->value);
+    $role = roleNamed(RoleEnum::Owner);
 
     expect(fn () => $role->update(['name' => 'renamed']))
         ->toThrow(LogicException::class, 'A built-in role may not be renamed.');
@@ -637,7 +637,7 @@ it('refuses to rename a built-in role from anywhere', function (): void {
 });
 
 it('refuses to delete a built-in role from anywhere', function (): void {
-    $role = Role::findByName(RoleEnum::Owner->value);
+    $role = roleNamed(RoleEnum::Owner);
 
     expect(fn () => $role->delete())
         ->toThrow(LogicException::class, 'A built-in role may not be deleted.');

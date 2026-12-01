@@ -52,7 +52,7 @@ class TaxCodeForm
      */
     public static function storeValue(array $data): array
     {
-        $data['tax_rate'] = PricingFields::toBasisPoints($data['tax_rate_percentage'] ?? 0);
+        $data['tax_rate'] = PricingFields::toBasisPoints(PricingFields::typedNumber($data['tax_rate_percentage'] ?? null));
 
         unset($data['tax_rate_percentage']);
 
@@ -67,7 +67,7 @@ class TaxCodeForm
      */
     public static function fillValue(array $data): array
     {
-        $data['tax_rate_percentage'] = PricingFields::toPercentage((int) ($data['tax_rate'] ?? 0));
+        $data['tax_rate_percentage'] = PricingFields::toPercentage(PricingFields::storedInteger($data['tax_rate'] ?? 0));
 
         return $data;
     }

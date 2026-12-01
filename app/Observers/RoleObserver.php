@@ -18,7 +18,7 @@ class RoleObserver
     public function updating(Role $role): void
     {
         throw_if(
-            $role->isDirty('name') && RoleEnum::tryFrom((string) $role->getOriginal('name')) instanceof RoleEnum,
+            $role->isDirty('name') && is_string($original = $role->getOriginal('name')) && RoleEnum::tryFrom($original) instanceof RoleEnum,
             LogicException::class,
             'A built-in role may not be renamed.',
         );

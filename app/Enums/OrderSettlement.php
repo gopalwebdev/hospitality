@@ -41,15 +41,13 @@ enum OrderSettlement: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $settlement): array {
-                $options[$settlement->value] = $settlement->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $settlement) {
+            $options[$settlement->value] = $settlement->label();
+        }
+
+        return $options;
     }
 
     /**

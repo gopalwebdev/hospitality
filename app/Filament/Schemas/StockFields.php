@@ -100,7 +100,7 @@ final class StockFields
         $user = Auth::user();
 
         app(ApplyStockChanges::class)(
-            [StockChange::setTo($record::class, $record->getKey(), $typed)],
+            [StockChange::setTo($record::class, $record->id, $typed)],
             StockMovementReason::Count,
             user: $user instanceof User ? $user : null,
         );
@@ -108,6 +108,6 @@ final class StockFields
 
     private static function typed(mixed $value): ?int
     {
-        return blank($value) ? null : (int) $value;
+        return is_numeric($value) ? (int) $value : null;
     }
 }

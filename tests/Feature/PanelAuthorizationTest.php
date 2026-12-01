@@ -4,12 +4,12 @@ use App\Enums\FilamentPanel;
 use App\Enums\Permission as PermissionEnum;
 use App\Enums\Role as RoleEnum;
 use App\Filament\Tenant\Pages\Settings;
-use App\Models\Role;
 use App\Models\Tenant;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
 use Filament\Pages\Dashboard;
+use Filament\Pages\Page;
 use Filament\Resources\Resource;
 use Illuminate\Support\Facades\Gate;
 
@@ -35,16 +35,24 @@ beforeEach(function (): void {
 /**
  * Every resource and page a panel has registered, minus the landing dashboard.
  *
- * @return list<class-string>
+ * @return list<class-string<resource>|class-string<Page>>
  */
 function gatedPagesOf(FilamentPanel $panel): array
 {
-    $registered = Filament::getPanel($panel->value);
+    $registered = panelOf($panel);
+    $gated = [];
 
-    return array_values(array_filter(
-        [...$registered->getResources(), ...$registered->getPages()],
-        static fn (string $class): bool => ! is_a($class, Dashboard::class, allow_string: true),
-    ));
+    foreach ([...$registered->getResources(), ...$registered->getPages()] as $class) {
+        if (is_a($class, Dashboard::class, allow_string: true)) {
+            continue;
+        }
+
+        if (is_a($class, Resource::class, allow_string: true) || is_a($class, Page::class, allow_string: true)) {
+            $gated[] = $class;
+        }
+    }
+
+    return $gated;
 }
 
 it('refuses every product team page to an account holding nothing', function (): void {
@@ -108,12 +116,12 @@ it('reflects a permission being taken off a role straight away', function (): vo
 
     // The product team may edit what any role grants, so a page's availability
     // has to follow that within the same request rather than at deploy time.
-    Role::findByName(RoleEnum::Owner->value)
+    roleNamed(RoleEnum::Owner)
         ->revokePermissionTo(PermissionEnum::SettingsManage->value);
 
-    expect($owner->fresh()->can(PermissionEnum::SettingsManage->value))->toBeFalse();
+    expect($owner->fresh()?->can(PermissionEnum::SettingsManage->value))->toBeFalse();
 
-    $this->actingAs($owner->fresh());
+    $this->actingAs($owner->refresh());
 
     expect($settings::canAccess())->toBeFalse();
 });

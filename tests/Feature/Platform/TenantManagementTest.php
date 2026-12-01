@@ -415,7 +415,7 @@ it('deletes a tenant', function (): void {
     Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
         ->callAction('delete');
 
-    expect(Tenant::query()->whereKey($tenant->getKey())->exists())->toBeFalse();
+    expect(Tenant::query()->whereKey($tenant->id)->exists())->toBeFalse();
 });
 
 /*
@@ -552,10 +552,10 @@ it('names the tenant it is editing, with where it is served and what state it is
     ]);
     enterProductTeamPanel();
 
-    $page = Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])->instance();
+    $page = componentOf(Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()]), EditTenant::class);
 
     expect($page->getHeading())->toBe('Seaview Residency')
-        ->and($page->getSubheading())->toBe('seaview.'.config('app.domain').' · Hotel · '.$state);
+        ->and($page->getSubheading())->toBe('seaview.'.config()->string('app.domain').' · Hotel · '.$state);
 })->with([
     'open' => [true, 'Open for business'],
     'switched off' => [false, 'Storefront offline'],
@@ -596,10 +596,10 @@ it('opens a roster member\'s account from anywhere on their row', function (): v
 
     enterProductTeamPanel();
 
-    $table = Livewire::test(UsersRelationManager::class, [
+    $table = tableOf(Livewire::test(UsersRelationManager::class, [
         'ownerRecord' => $tenant,
         'pageClass' => EditTenant::class,
-    ])->instance()->getTable();
+    ]));
 
     expect($table->getRecordUrl($member))->toBe(UserResource::getUrl('edit', ['record' => $member]));
 });

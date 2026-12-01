@@ -31,7 +31,7 @@ class SendOneTimePassword
 
         $oneTimePassword = $user->oneTimePasswords()->create([
             'code_hash' => Hash::make($code),
-            'expires_at' => now()->addMinutes((int) config('otp.ttl')),
+            'expires_at' => now()->addMinutes(config()->integer('otp.ttl')),
         ]);
 
         $this->deliver($user, $oneTimePassword, $code);
@@ -44,7 +44,7 @@ class SendOneTimePassword
      */
     private function generateCode(): string
     {
-        $length = (int) config('otp.length');
+        $length = config()->integer('otp.length');
 
         return str_pad(
             (string) random_int(0, (10 ** $length) - 1),
@@ -60,7 +60,7 @@ class SendOneTimePassword
     private function deliver(User $user, OneTimePassword $oneTimePassword, string $code): void
     {
         try {
-            $user->notify(new SignInCodeNotification($code, (int) config('otp.ttl')));
+            $user->notify(new SignInCodeNotification($code, config()->integer('otp.ttl')));
         } catch (TransportExceptionInterface $exception) {
             // Nobody received this code, so it must not be resumable.
             $oneTimePassword->forceFill(['consumed_at' => now()])->save();
@@ -72,7 +72,7 @@ class SendOneTimePassword
             return;
         }
 
-        Log::channel((string) config('otp.log_channel'))->info('Sign-in code issued.', [
+        Log::channel(config()->string('otp.log_channel'))->info('Sign-in code issued.', [
             'user_id' => $user->getKey(),
             'email' => $user->email,
             'code' => $code,

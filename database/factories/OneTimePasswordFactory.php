@@ -23,7 +23,7 @@ class OneTimePasswordFactory extends Factory
             'user_id' => User::factory(),
             'code_hash' => Hash::make('123456'),
             'attempts' => 0,
-            'expires_at' => now()->addMinutes((int) config('otp.ttl')),
+            'expires_at' => now()->addMinutes(config()->integer('otp.ttl')),
             'consumed_at' => null,
         ];
     }
@@ -64,7 +64,7 @@ class OneTimePasswordFactory extends Factory
     public function exhausted(): static
     {
         return $this->state(fn (array $attributes): array => [
-            'attempts' => (int) config('otp.max_attempts'),
+            'attempts' => config()->integer('otp.max_attempts'),
         ]);
     }
 }

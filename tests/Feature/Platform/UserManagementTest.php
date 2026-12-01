@@ -13,6 +13,7 @@ use App\Notifications\SignInCodeNotification;
 use App\Policies\UserPolicy;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\Notification;
+use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -27,7 +28,7 @@ beforeEach(function (): void {
  * sign-in tests do.
  *
  * @param  array<string, mixed>  $details
- * @return array{0: Testable, 1: string}
+ * @return array{0: Testable<Component>, 1: string}
  */
 function startCreatingAccount(array $details): array
 {
@@ -66,8 +67,8 @@ it('serves the create, view and edit pages to the product team', function (): vo
     $this->actingAs($platform);
 
     $this->get('http://hospitality.test/dashboard/users/create')->assertOk();
-    $this->get("http://hospitality.test/dashboard/users/{$other->getKey()}")->assertOk();
-    $this->get("http://hospitality.test/dashboard/users/{$other->getKey()}/edit")->assertOk();
+    $this->get("http://hospitality.test/dashboard/users/{$other->id}")->assertOk();
+    $this->get("http://hospitality.test/dashboard/users/{$other->id}/edit")->assertOk();
 });
 
 it('keeps a tenant owner off the accounts page', function (): void {
@@ -127,7 +128,7 @@ it('filters the platform-wide list down to one tenant', function (): void {
     $platform = enterProductTeamPanel();
 
     Livewire::test(ListUsers::class)
-        ->filterTable('tenant_id', $spice->getKey())
+        ->filterTable('tenant_id', $spice->id)
         ->assertCanSeeTableRecords([$spiceStaff])
         ->assertCanNotSeeTableRecords([$otherStaff, $platform]);
 });
@@ -158,12 +159,12 @@ it('opens the account form with a tenant and role already chosen', function (): 
     // How CreateTenant hands a newly onboarded tenant straight on to
     // creating the owner that runs it.
     Livewire::withQueryParams([
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
         'role' => RoleEnum::Owner->value,
     ])
         ->test(CreateUser::class)
         ->assertFormSet([
-            'tenant_id' => $tenant->getKey(),
+            'tenant_id' => $tenant->id,
             'roles' => [RoleEnum::Owner->value],
         ]);
 });
@@ -240,7 +241,7 @@ it('creates the account once the right code is entered', function (): void {
     [$page, $code] = startCreatingAccount([
         'name' => 'Nadia Rao',
         'email' => 'nadia@example.com',
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
         'roles' => [RoleEnum::Staff->value],
     ]);
 
@@ -251,12 +252,12 @@ it('creates the account once the right code is entered', function (): void {
     $created = User::query()->where('email', 'nadia@example.com')->sole();
 
     expect($created->name)->toBe('Nadia Rao')
-        ->and($created->tenant_id)->toBe($tenant->getKey())
+        ->and($created->tenant_id)->toBe($tenant->id)
         ->and($created->isAdmin())->toBeFalse()
         ->and($created->roles->pluck('name')->all())->toBe([RoleEnum::Staff->value])
         // The tenant column and the roster are written together, or the row
         // would name a tenant the account cannot actually open.
-        ->and($created->tenants->pluck('id')->all())->toBe([$tenant->getKey()]);
+        ->and($created->tenants->pluck('id')->all())->toBe([$tenant->id]);
 });
 
 it('tells the new account that it exists', function (): void {
@@ -269,7 +270,7 @@ it('tells the new account that it exists', function (): void {
     [$page, $code] = startCreatingAccount([
         'name' => 'Nadia Rao',
         'email' => 'nadia@example.com',
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
     ]);
 
     $page->fillForm(['confirmation_code' => $code])
@@ -427,11 +428,11 @@ it('updates an account without letting it move to another tenant', function (): 
     // Where an account belongs is settled when it is opened: the field is
     // disabled, so a tenant submitted here is never dehydrated and the
     // roster it would have moved to is left alone.
-    Livewire::test(EditUser::class, ['record' => $staff->getKey()])
+    Livewire::test(EditUser::class, ['record' => $staff->id])
         ->assertFormFieldDisabled('tenant_id')
         ->fillForm([
             'name' => 'Renamed Person',
-            'tenant_id' => $to->getKey(),
+            'tenant_id' => $to->id,
         ])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -439,8 +440,8 @@ it('updates an account without letting it move to another tenant', function (): 
     $staff->refresh();
 
     expect($staff->name)->toBe('Renamed Person')
-        ->and($staff->tenant_id)->toBe($from->getKey())
-        ->and($staff->tenants->pluck('id')->all())->toBe([$from->getKey()]);
+        ->and($staff->tenant_id)->toBe($from->id)
+        ->and($staff->tenants->pluck('id')->all())->toBe([$from->id]);
 });
 
 it('never offers the product team to an account that belongs to a tenant', function (): void {
@@ -448,7 +449,7 @@ it('never offers the product team to an account that belongs to a tenant', funct
 
     enterProductTeamPanel();
 
-    Livewire::test(EditUser::class, ['record' => $staff->getKey()])
+    Livewire::test(EditUser::class, ['record' => $staff->id])
         ->assertFormFieldDisabled('is_admin')
         ->fillForm(['is_admin' => true])
         ->call('save')
@@ -472,7 +473,7 @@ it('lets the product team keep no tenant at all', function (): void {
 
     enterProductTeamPanel();
 
-    Livewire::test(EditUser::class, ['record' => $admin->getKey()])
+    Livewire::test(EditUser::class, ['record' => $admin->id])
         ->assertFormFieldEnabled('is_admin')
         ->fillForm(['name' => 'Renamed'])
         ->call('save')
@@ -494,7 +495,7 @@ it('syncs roles so a permission check answers from the new set immediately', fun
     // pivot sync would then leave stale for the rest of the request.
     expect($staff->can(PermissionEnum::MenuManage->value))->toBeFalse();
 
-    Livewire::test(EditUser::class, ['record' => $staff->getKey()])
+    Livewire::test(EditUser::class, ['record' => $staff->id])
         ->fillForm(['roles' => [RoleEnum::Owner->value]])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -511,7 +512,7 @@ it('clears every role when none are chosen', function (): void {
 
     enterProductTeamPanel();
 
-    Livewire::test(EditUser::class, ['record' => $staff->getKey()])
+    Livewire::test(EditUser::class, ['record' => $staff->id])
         ->fillForm(['roles' => []])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -526,7 +527,7 @@ it('may hand out a role carrying a product team permission', function (): void {
 
     // The one place this is allowed: a tenant panel filters these out, and
     // deciding who is the product team is exactly what this panel is for.
-    Livewire::test(EditUser::class, ['record' => $staff->getKey()])
+    Livewire::test(EditUser::class, ['record' => $staff->id])
         ->fillForm(['roles' => [RoleEnum::Owner->value]])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -545,10 +546,10 @@ it('deletes another account', function (): void {
 
     enterProductTeamPanel();
 
-    Livewire::test(EditUser::class, ['record' => $other->getKey()])
+    Livewire::test(EditUser::class, ['record' => $other->id])
         ->callAction('delete');
 
-    expect(User::query()->whereKey($other->getKey())->exists())->toBeFalse();
+    expect(User::query()->whereKey($other->id)->exists())->toBeFalse();
 });
 
 it('never offers to delete your own account', function (): void {
@@ -589,7 +590,7 @@ it('leaves an account standing when its tenant is deleted', function (): void {
 
     // The tenant column falls back to null rather than taking the account with
     // it: accounts are platform-wide and outlive any one tenant.
-    expect(User::query()->whereKey($staff->getKey())->exists())->toBeTrue()
+    expect(User::query()->whereKey($staff->id)->exists())->toBeTrue()
         ->and($staff->refresh()->tenant_id)->toBeNull()
         ->and($staff->isAdmin())->toBeFalse();
 });

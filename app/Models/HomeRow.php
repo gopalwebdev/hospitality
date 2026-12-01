@@ -63,7 +63,7 @@ class HomeRow extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeActive(Builder $query): void
     {
@@ -71,7 +71,7 @@ class HomeRow extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeInDisplayOrder(Builder $query): void
     {

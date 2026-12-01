@@ -27,6 +27,9 @@ class AddSecurityHeaders
      */
     private const int STRICT_TRANSPORT_MAX_AGE = 31_536_000;
 
+    /**
+     * @param  Closure(Request): (Response)  $next
+     */
     public function handle(Request $request, Closure $next): Response
     {
         $response = $next($request);

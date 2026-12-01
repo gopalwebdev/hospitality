@@ -19,6 +19,7 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\App;
 use Inertia\Testing\AssertableInertia;
 use Livewire\Livewire;
+use Symfony\Component\HttpFoundation\Cookie;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -34,7 +35,7 @@ function seedBilingualMenu(): array
     $tenant = Tenant::factory()->create(['slug' => 'spice']);
 
     $menu = Menu::factory()->create([
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
         'name' => ['en' => 'Dinner', 'ta' => 'இரவு உணவு'],
     ]);
 
@@ -62,7 +63,7 @@ function seedBilingualMenu(): array
 
 function menuUrl(Tenant $tenant, Menu $menu): string
 {
-    return 'http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->getKey();
+    return 'http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->id;
 }
 
 /*
@@ -76,9 +77,9 @@ it('answers in English when a visitor has chosen nothing', function (): void {
 
     $this->get(menuUrl($tenant, $menu))
         ->assertOk()
-        ->assertSee($menu->getTranslation('name', 'en'))
-        ->assertSee($category->getTranslation('name', 'en'))
-        ->assertSee($item->getTranslation('name', 'en'))
+        ->assertSee(translationOf($menu, 'name'))
+        ->assertSee(translationOf($category, 'name'))
+        ->assertSee(translationOf($item, 'name'))
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->where('locale.current', Locale::English->value)
             // The toggle's destination is worked out server-side, so the button
@@ -91,7 +92,7 @@ it('answers in English when a visitor has chosen nothing', function (): void {
 it('falls back to English for a name that has no translation yet', function (): void {
     $tenant = Tenant::factory()->create();
     $menu = Menu::factory()->create([
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
         'name' => ['en' => 'Dinner'],
     ]);
     $item = MenuItem::factory()
@@ -128,10 +129,10 @@ it('remembers the chosen language in an unencrypted cookie', function (): void {
     // Unencrypted so the toggle in React and the middleware read the same
     // value, exactly as the appearance cookie already works.
     $cookie = collect($response->headers->getCookies())
-        ->firstWhere(fn ($candidate): bool => $candidate->getName() === SetLocale::COOKIE);
+        ->first(fn (Cookie $candidate): bool => $candidate->getName() === SetLocale::COOKIE);
 
     expect($cookie)->not->toBeNull()
-        ->and($cookie->getValue())->toBe(Locale::Tamil->value)
+        ->and($cookie?->getValue())->toBe(Locale::Tamil->value)
         ->and($tenant->slug)->toBe('spice');
 });
 
@@ -162,7 +163,7 @@ it('answers in Tamil once the language has been chosen', function (): void {
 
 it('translates the tiles on the home screen too', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     HomeTile::factory()->openingMenu($menu)->create([
         'label' => ['en' => 'Our menu', 'ta' => 'எங்கள் மெனு'],
@@ -229,7 +230,7 @@ it('offers a language switcher in the product team panel', function (): void {
 it('shows the panel\'s own labels in English and the tenant\'s words in the chosen language', function (): void {
     $tenant = Tenant::factory()->create();
     Menu::factory()->create([
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
         'name' => ['en' => 'Dinner', 'ta' => 'இரவு உணவு'],
     ]);
     enterTenantPanel($tenant, Role::Owner);
@@ -246,7 +247,7 @@ it('shows the panel\'s own labels in English and the tenant\'s words in the chos
 
 it('opens a form in the language the panel was switched to, through the real request', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     enterTenantPanel($tenant, Role::Owner);
 
     // Cookie, then SetLocale, then the form: the path a browser takes.
@@ -259,7 +260,7 @@ it('opens a form in the language the panel was switched to, through the real req
 it('searches a table in the language it is showing, and in English', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $paneer = MenuItem::factory()->inCategory($category)->create(['name' => ['en' => 'Paneer Tikka', 'ta' => 'பன்னீர் டிக்கா']]);
     $coffee = MenuItem::factory()->inCategory($category)->create(['name' => ['en' => 'Filter Coffee']]);
@@ -284,9 +285,9 @@ it('sorts a table by the name it is showing', function (): void {
     $tenant = Tenant::factory()->create();
     // Latin-script translations on purpose: how Postgres's collation orders
     // Tamil against Latin is not what this is about.
-    $alpha = Menu::factory()->create(['tenant_id' => $tenant->getKey(), 'name' => ['en' => 'Alpha', 'ta' => 'Zeta']]);
-    $beta = Menu::factory()->create(['tenant_id' => $tenant->getKey(), 'name' => ['en' => 'Beta', 'ta' => 'Apple']]);
-    $charlie = Menu::factory()->create(['tenant_id' => $tenant->getKey(), 'name' => ['en' => 'Charlie']]);
+    $alpha = Menu::factory()->create(['tenant_id' => $tenant->id, 'name' => ['en' => 'Alpha', 'ta' => 'Zeta']]);
+    $beta = Menu::factory()->create(['tenant_id' => $tenant->id, 'name' => ['en' => 'Beta', 'ta' => 'Apple']]);
+    $charlie = Menu::factory()->create(['tenant_id' => $tenant->id, 'name' => ['en' => 'Charlie']]);
     enterTenantPanel($tenant, Role::Owner);
 
     Livewire::test(ListMenus::class)
@@ -372,8 +373,10 @@ it('ships its own strings in English and in no other language', function (): voi
     // are written once, and a tenant's words are translated in the database
     // instead. A second directory here would be a second copy of the chrome to
     // keep in step, for a panel whose framework chrome is English anyway.
+    $guest = require lang_path('en/guest.php');
+
     expect(array_map(basename(...), glob(lang_path('*'), GLOB_ONLYDIR) ?: []))->toBe(['en'])
-        ->and(dotKeys(require lang_path('en/guest.php')))->not->toBeEmpty();
+        ->and(dotKeys(is_array($guest) ? $guest : []))->not->toBeEmpty();
 });
 
 it('lists exactly the languages a tenant may write in', function (): void {
@@ -386,7 +389,7 @@ it('lists exactly the languages a tenant may write in', function (): void {
 /**
  * Flatten a nested translation array to dotted keys.
  *
- * @param  array<string, mixed>  $values
+ * @param  array<mixed>  $values
  * @return array<string, string>
  */
 function dotKeys(array $values, string $prefix = ''): array
@@ -402,7 +405,7 @@ function dotKeys(array $values, string $prefix = ''): array
             continue;
         }
 
-        $flat[$path] = (string) $value;
+        $flat[$path] = is_scalar($value) ? (string) $value : '';
     }
 
     return $flat;

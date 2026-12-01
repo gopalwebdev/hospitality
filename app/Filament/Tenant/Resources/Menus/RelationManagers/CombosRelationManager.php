@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources\Menus\RelationManagers;
 
 use App\Enums\ItemAvailability;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Tables\Reordering;
 use App\Filament\Tenant\Resources\Menus\Schemas\MenuComboForm;
@@ -42,7 +43,7 @@ class CombosRelationManager extends RelationManager
 
     public function form(Schema $schema): Schema
     {
-        return MenuComboForm::configure($schema, $this->menu()->getKey());
+        return MenuComboForm::configure($schema, $this->menu()->id);
     }
 
     public function table(Table $table): Table
@@ -82,9 +83,9 @@ class CombosRelationManager extends RelationManager
                     ->icon(Heroicon::OutlinedPlus)
                     ->slideOver()
                     ->mutateDataUsing(fn (array $data): array => [
-                        ...PricingFields::store($data, $currency),
+                        ...PricingFields::store(FormData::fields($data), $currency),
                         // At the end of the combos, where whoever added it looks for it.
-                        'position' => ((int) $this->menu()->combos()->max('position')) + 1,
+                        'position' => (is_numeric($last = $this->menu()->combos()->max('position')) ? (int) $last : 0) + 1,
                     ])
                     ->successNotificationTitle(__('panel.arrangement.combo_created')),
             ])
@@ -95,10 +96,10 @@ class CombosRelationManager extends RelationManager
                     ->tooltip(__('panel.arrangement.edit'))
                     ->slideOver()
                     ->mutateRecordDataUsing(fn (array $data, MenuCombo $record): array => MenuComboForm::fillTranslations(
-                        PricingFields::fill($data, $currency),
+                        PricingFields::fill(FormData::fields($data), $currency),
                         $record,
                     ))
-                    ->mutateDataUsing(fn (array $data): array => PricingFields::store($data, $currency)),
+                    ->mutateDataUsing(fn (array $data): array => PricingFields::store(FormData::fields($data), $currency)),
 
                 DeleteAction::make()
                     ->iconButton()

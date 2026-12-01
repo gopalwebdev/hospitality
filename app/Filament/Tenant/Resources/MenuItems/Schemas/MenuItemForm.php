@@ -5,6 +5,7 @@ namespace App\Filament\Tenant\Resources\MenuItems\Schemas;
 use App\Enums\Currency;
 use App\Enums\Diet;
 use App\Enums\MenuItemKind;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Schemas\StockFields;
 use App\Filament\Schemas\TranslatedFields;
@@ -222,7 +223,7 @@ class MenuItemForm
      */
     private static function kindRequiresDietMark(Get $get): bool
     {
-        return (MenuItemKind::tryFrom((string) $get('kind')) ?? MenuItemKind::Consumable)->requiresDietMark();
+        return (MenuItemKind::tryFrom($get->string('kind')) ?? MenuItemKind::Consumable)->requiresDietMark();
     }
 
     /**
@@ -230,7 +231,7 @@ class MenuItemForm
      */
     private static function taxCodeLabel(Get $get): string
     {
-        $kind = MenuItemKind::tryFrom((string) $get('kind')) ?? MenuItemKind::Consumable;
+        $kind = MenuItemKind::tryFrom($get->string('kind')) ?? MenuItemKind::Consumable;
 
         return (string) __('panel.items.tax_code_label', ['code' => $kind->taxCodeLabel()]);
     }
@@ -294,7 +295,7 @@ class MenuItemForm
                             ->live()
                             ->validationMessages(['distinct' => __('panel.add_on_groups.duplicate')])
                             ->createOptionForm(fn (Schema $schema): Schema => MenuAddOnGroupForm::configure($schema->model(MenuAddOnGroup::class)))
-                            ->createOptionUsing(fn (array $data, Schema $schema): int => MenuAddOnGroupForm::createFromItemForm($data, $schema)),
+                            ->createOptionUsing(fn (array $data, Schema $schema): int => MenuAddOnGroupForm::createFromItemForm(FormData::fields($data), $schema)),
 
                         // Blank follows the group's own Maximum, shown as the
                         // placeholder so an admin sees what "blank" means here.
@@ -304,7 +305,7 @@ class MenuItemForm
                             ->minValue(1)
                             ->maxValue(99)
                             ->placeholder(fn (Get $get): string => self::itemMaxPicksPlaceholder($get))
-                            ->dehydrateStateUsing(fn (mixed $state): ?int => blank($state) ? null : (int) $state)
+                            ->dehydrateStateUsing(fn (mixed $state): ?int => is_numeric($state) ? (int) $state : null)
                             ->rule(fn (Get $get): Closure => self::itemMaxPicksRule($get)),
                     ])
                     ->orderColumn('position')
@@ -323,7 +324,7 @@ class MenuItemForm
     private static function itemMaxPicksPlaceholder(Get $get): string
     {
         $groupId = $get('menu_add_on_group_id');
-        $default = filled($groupId) ? MenuAddOnGroupForm::groupForItemForm((int) $groupId)?->max_picks : null;
+        $default = is_numeric($groupId) ? MenuAddOnGroupForm::groupForItemForm((int) $groupId)?->max_picks : null;
 
         return $default === null ? __('panel.add_on_groups.no_limit') : (string) $default;
     }
@@ -340,7 +341,7 @@ class MenuItemForm
 
             $groupId = $get('menu_add_on_group_id');
 
-            if (filled($groupId) && (int) $value < MenuAddOnGroupForm::defaultsCountOf((int) $groupId)) {
+            if (is_numeric($groupId) && is_numeric($value) && (int) $value < MenuAddOnGroupForm::defaultsCountOf((int) $groupId)) {
                 $fail(__('panel.add_on_groups.item_max_picks_below_defaults'));
             }
         };
@@ -496,6 +497,6 @@ class MenuItemForm
     {
         $tenant = Filament::getTenant();
 
-        return $tenant instanceof Tenant ? $tenant->getKey() : null;
+        return $tenant instanceof Tenant ? $tenant->id : null;
     }
 }

@@ -93,10 +93,10 @@ class MenuResource extends Resource
      */
     public static function getRecordSubNavigation(Page $page): array
     {
-        return $page->generateNavigationItems([
+        return array_values($page->generateNavigationItems([
             ArrangeMenu::class,
             EditMenu::class,
-        ]);
+        ]));
     }
 
     public static function getSubNavigationPosition(): SubNavigationPosition

@@ -26,10 +26,10 @@ class HomeTileFactory extends Factory
             'tenant_id' => Tenant::factory(),
             'home_row_id' => fn (array $attributes): int => HomeRow::factory()
                 ->create(['tenant_id' => $attributes['tenant_id']])
-                ->getKey(),
+                ->id,
             'menu_id' => fn (array $attributes): int => Menu::factory()
                 ->create(['tenant_id' => $attributes['tenant_id']])
-                ->getKey(),
+                ->id,
             'label' => [Locale::English->value => 'Menu '.fake()->unique()->numberBetween(1, 9999)],
             'image_path' => 'home-tiles/'.fake()->uuid().'.jpg',
             'document_path' => null,
@@ -63,7 +63,7 @@ class HomeTileFactory extends Factory
             'tenant_id' => $menu->tenant_id,
             'home_row_id' => fn (array $attributes): int => HomeRow::factory()
                 ->create(['tenant_id' => $menu->tenant_id])
-                ->getKey(),
+                ->id,
             'document_path' => null,
             'url' => null,
         ]);
@@ -102,7 +102,7 @@ class HomeTileFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'label' => [
-                Locale::English->value => $attributes['label'][Locale::English->value],
+                Locale::English->value => data_get($attributes, 'label.'.Locale::English->value),
                 Locale::Tamil->value => 'மெனு '.fake()->unique()->numberBetween(1, 9999),
             ],
         ]);

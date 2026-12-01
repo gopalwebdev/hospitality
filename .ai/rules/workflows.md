@@ -26,6 +26,11 @@ The hook URL is an *environment* secret, `LARAVEL_CLOUD_STAGING_DEPLOY_HOOK`, on
 
 The request is `curl -X POST "$DEPLOY_HOOK?commit_hash=$GITHUB_SHA"`. The `commit_hash` pins the deploy to the commit CI just proved green rather than the branch tip at pull time; the commit must belong to the environment's configured branch. No `--location`: the URL is a credential and must not be re-sent to a redirect target. No checkout step — the job needs the SHA and nothing from the tree.
 
+## Rector and PHPStan carry their caches between runs
+`code-style` restores `storage/framework/cache/rector` and `static-analysis` restores `storage/framework/cache/phpstan` with `actions/cache`. Those directories are set in `rector.php` (`withCache`) and `phpstan.neon` (`tmpDir`) precisely so CI can cache them; storage/framework/cache is gitignored. Keys end in `github.sha`, so every run saves a fresh cache and the next restores the newest via `restore-keys`. The Rector key also hashes `composer.lock` and `rector.php`, because Rector's cache does not notice a config change by itself. PHPStan's result cache invalidates itself, so its last `restore-keys` falls back to any recent cache. Move either directory and both the config and this workflow must change together.
+
+`static-analysis` runs `composer types:check -- --error-format=github`, which puts each error on the offending line of the pull request. Rector has no GitHub format; its dry-run diff is in the job log.
+
 ## Only the newest commit on a ref is ever checked, main included
 Workflow-level `concurrency: {group: ci-${{ github.ref }}, cancel-in-progress: true}`. Pushing again to a branch cancels the run already in flight.
 

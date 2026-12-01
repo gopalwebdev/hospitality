@@ -2,7 +2,6 @@
 
 use App\Enums\FilamentPanel;
 use App\Enums\Role;
-use App\Filament\Auth\OtpLogin;
 use App\Filament\Platform\Auth\Login as PlatformLogin;
 use App\Filament\Tenant\Auth\Login as TenantLogin;
 use App\Models\Tenant;
@@ -19,7 +18,7 @@ use Symfony\Component\Mailer\Transport\AbstractTransport;
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
-    $this->readCodes = captureIssuedCodes();
+    captureIssuedCodes();
 });
 
 /**
@@ -45,20 +44,20 @@ function tenantOwner(Tenant $tenant): User
 /**
  * Each panel's sign-in page, with an account that may use it.
  *
- * @return array<string, Closure(): array{class-string<OtpLogin>, User}>
+ * Bound: the account is made when the test runs, after beforeEach() has
+ * seeded the roles, and making it puts that panel in charge.
  */
 dataset('sign-in pages', [
-    'product team panel' => [fn (): array => [
-        PlatformLogin::class,
-        tap(platformAdmin(), fn (): mixed => Filament::setCurrentPanel(FilamentPanel::Platform->value)),
-    ]],
-    'tenant panel' => [fn (): array => [
-        TenantLogin::class,
-        tap(
-            tenantOwner(Tenant::factory()->create(['slug' => 't1'])),
-            fn (): mixed => Filament::setCurrentPanel(FilamentPanel::Tenant->value),
-        ),
-    ]],
+    'product team panel' => [PlatformLogin::class, function (): User {
+        Filament::setCurrentPanel(FilamentPanel::Platform->value);
+
+        return platformAdmin();
+    }],
+    'tenant panel' => [TenantLogin::class, function (): User {
+        Filament::setCurrentPanel(FilamentPanel::Tenant->value);
+
+        return tenantOwner(Tenant::factory()->create(['slug' => 't1']));
+    }],
 ]);
 
 /*
@@ -73,9 +72,7 @@ dataset('sign-in pages', [
 |
 */
 
-it('asks for an address before it asks for a code', function (Closure $setUp): void {
-    [$page] = $setUp();
-
+it('asks for an address before it asks for a code', function (string $page, User $user): void {
     Livewire::test($page)
         ->assertSee('Welcome back')
         ->assertSee('Continue')
@@ -83,9 +80,7 @@ it('asks for an address before it asks for a code', function (Closure $setUp): v
         ->assertDontSee('Use a different email');
 })->with('sign-in pages');
 
-it('asks for the code, naming the address it went to, once a code is out', function (Closure $setUp): void {
-    [$page, $user] = $setUp();
-
+it('asks for the code, naming the address it went to, once a code is out', function (string $page, User $user): void {
     Livewire::test($page)
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
@@ -107,7 +102,7 @@ it('sends a new code at once, and only the newest one works', function (): void 
         ->call('resendCode')
         ->assertNotified('New code sent');
 
-    [$firstCode, $secondCode] = ($this->readCodes)();
+    [$firstCode, $secondCode] = issuedCodes();
 
     if ($firstCode === $secondCode) {
         $this->markTestSkipped('Both codes happen to be the same.');
@@ -139,9 +134,7 @@ it('signs in only the address the code was sent to', function (): void {
         ->toThrow(CannotUpdateLockedPropertyException::class);
 });
 
-it('submits the code rather than asking for another one', function (Closure $setUp): void {
-    [$page, $user] = $setUp();
-
+it('submits the code rather than asking for another one', function (string $page, User $user): void {
     Livewire::test($page)
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
@@ -164,7 +157,7 @@ it('issues a code and moves on to asking for it', function (): void {
         ->assertHasNoFormErrors()
         ->assertSet('hasRequestedCode', true);
 
-    expect(($this->readCodes)())->toHaveCount(1);
+    expect(issuedCodes())->toHaveCount(1);
 });
 
 it('matches the address regardless of how it is capitalised', function (): void {
@@ -175,7 +168,7 @@ it('matches the address regardless of how it is capitalised', function (): void 
         ->fillForm(['email' => strtoupper($user->email)])
         ->call('requestCode');
 
-    expect(($this->readCodes)())->toHaveCount(1);
+    expect(issuedCodes())->toHaveCount(1);
 });
 
 it('turns down an address with no account behind it', function (): void {
@@ -187,7 +180,7 @@ it('turns down an address with no account behind it', function (): void {
         ->assertHasFormErrors(['email'])
         ->assertSet('hasRequestedCode', false);
 
-    expect(($this->readCodes)())->toBeEmpty();
+    expect(issuedCodes())->toBeEmpty();
 });
 
 it('turns down an address that is not an email at all', function (): void {
@@ -199,7 +192,7 @@ it('turns down an address that is not an email at all', function (): void {
         ->assertHasFormErrors(['email' => 'email'])
         ->assertSet('hasRequestedCode', false);
 
-    expect(($this->readCodes)())->toBeEmpty();
+    expect(issuedCodes())->toBeEmpty();
 });
 
 it('issues no code to a user who cannot reach the panel', function (): void {
@@ -214,7 +207,7 @@ it('issues no code to a user who cannot reach the panel', function (): void {
         ->assertHasFormErrors(['email'])
         ->assertSet('hasRequestedCode', false);
 
-    expect(($this->readCodes)())->toBeEmpty();
+    expect(issuedCodes())->toBeEmpty();
 });
 
 it('will not request a code without an address', function (): void {
@@ -225,7 +218,7 @@ it('will not request a code without an address', function (): void {
         ->call('requestCode')
         ->assertHasFormErrors(['email' => 'required']);
 
-    expect(($this->readCodes)())->toBeEmpty();
+    expect(issuedCodes())->toBeEmpty();
 });
 
 it('sends a new code without the code field being filled in', function (): void {
@@ -240,7 +233,7 @@ it('sends a new code without the code field being filled in', function (): void 
         ->call('resendCode')
         ->assertHasNoFormErrors();
 
-    expect(($this->readCodes)())->toHaveCount(2);
+    expect(issuedCodes())->toHaveCount(2);
 });
 
 it('never makes anyone wait, however many codes they ask for', function (): void {
@@ -258,7 +251,7 @@ it('never makes anyone wait, however many codes they ask for', function (): void
             ->assertSet('hasRequestedCode', true);
     }
 
-    expect(($this->readCodes)())->toHaveCount(10);
+    expect(issuedCodes())->toHaveCount(10);
 });
 
 it('goes back to the address step on request', function (): void {
@@ -280,9 +273,7 @@ it('goes back to the address step on request', function (): void {
 |--------------------------------------------------------------------------
 */
 
-it('signs in as soon as the last digit is typed or a code is pasted', function (Closure $setUp): void {
-    [$page, $user] = $setUp();
-
+it('signs in as soon as the last digit is typed or a code is pasted', function (string $page, User $user): void {
     Livewire::test($page)
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
@@ -311,7 +302,7 @@ it('says how many digits the code has', function (): void {
     Livewire::test(PlatformLogin::class)
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
-        ->assertSee(sprintf('%d-digit code', (int) config('otp.length')));
+        ->assertSee(sprintf('%d-digit code', config()->integer('otp.length')));
 });
 
 it('turns down a code that is not all digits', function (): void {
@@ -323,7 +314,7 @@ it('turns down a code that is not all digits', function (): void {
         ->call('requestCode');
 
     $component
-        ->fillForm(['code' => str_repeat('a', (int) config('otp.length'))])
+        ->fillForm(['code' => str_repeat('a', config()->integer('otp.length'))])
         ->call('authenticate')
         ->assertHasFormErrors(['code']);
 
@@ -345,7 +336,7 @@ it('signs an admin in with the code that was issued', function (): void {
         ->call('requestCode');
 
     $component
-        ->fillForm(['email' => $user->email, 'code' => ($this->readCodes)()[0]])
+        ->fillForm(['email' => $user->email, 'code' => issuedCodes()[0]])
         ->call('authenticate')
         ->assertHasNoFormErrors();
 
@@ -361,7 +352,7 @@ it('refuses the retired master code', function (): void {
         ->call('requestCode');
 
     // In the one-in-a-million case the real code is 020198, it should work.
-    if (($this->readCodes)()[0] === '020198') {
+    if (issuedCodes()[0] === '020198') {
         $this->markTestSkipped('The issued code happens to be 020198.');
     }
 
@@ -383,7 +374,7 @@ it('signs a tenant owner into their own tenant panel', function (): void {
         ->call('requestCode');
 
     $component
-        ->fillForm(['email' => $user->email, 'code' => ($this->readCodes)()[0]])
+        ->fillForm(['email' => $user->email, 'code' => issuedCodes()[0]])
         ->call('authenticate')
         ->assertHasNoFormErrors();
 
@@ -408,7 +399,7 @@ it('signs the product team in on a tenant subdomain they staff no part of', func
         ->assertHasNoFormErrors();
 
     $component
-        ->fillForm(['email' => $user->email, 'code' => ($this->readCodes)()[0]])
+        ->fillForm(['email' => $user->email, 'code' => issuedCodes()[0]])
         ->call('authenticate')
         ->assertHasNoFormErrors();
 
@@ -447,10 +438,10 @@ it('marks the address verified once a code has been used', function (): void {
         ->call('requestCode');
 
     $component
-        ->fillForm(['email' => $user->email, 'code' => ($this->readCodes)()[0]])
+        ->fillForm(['email' => $user->email, 'code' => issuedCodes()[0]])
         ->call('authenticate');
 
-    expect($user->fresh()->hasVerifiedEmail())->toBeTrue();
+    expect($user->fresh()?->hasVerifiedEmail())->toBeTrue();
 });
 
 it('turns the first submit into a code request', function (): void {
@@ -462,7 +453,7 @@ it('turns the first submit into a code request', function (): void {
         ->call('authenticate')
         ->assertSet('hasRequestedCode', true);
 
-    expect(($this->readCodes)())->toHaveCount(1);
+    expect(issuedCodes())->toHaveCount(1);
     $this->assertGuest();
 });
 
@@ -480,7 +471,7 @@ it('rejects a code that is not the one issued', function (): void {
         ->fillForm(['email' => $user->email])
         ->call('requestCode');
 
-    $wrongCode = str_pad((string) ((int) ($this->readCodes)()[0] + 1), 6, '0', STR_PAD_LEFT);
+    $wrongCode = str_pad((string) ((int) issuedCodes()[0] + 1), 6, '0', STR_PAD_LEFT);
 
     $component
         ->fillForm(['email' => $user->email, 'code' => $wrongCode])
@@ -498,9 +489,9 @@ it('rejects a code that has expired', function (): void {
         ->fillForm(['email' => $user->email])
         ->call('requestCode');
 
-    $code = ($this->readCodes)()[0];
+    $code = issuedCodes()[0];
 
-    $this->travel((int) config('otp.ttl') + 1)->minutes();
+    $this->travel(config()->integer('otp.ttl') + 1)->minutes();
 
     $component
         ->fillForm(['email' => $user->email, 'code' => $code])
@@ -518,7 +509,7 @@ it('re-checks panel access when the code is submitted', function (): void {
         ->fillForm(['email' => $user->email])
         ->call('requestCode');
 
-    $code = ($this->readCodes)()[0];
+    $code = issuedCodes()[0];
 
     // Access is taken away between asking for the code and using it.
     $user->forceFill(['is_admin' => false])->save();
@@ -539,7 +530,7 @@ it('will not let a code be used twice', function (): void {
         ->fillForm(['email' => $user->email])
         ->call('requestCode');
 
-    $code = ($this->readCodes)()[0];
+    $code = issuedCodes()[0];
 
     $component->fillForm(['email' => $user->email, 'code' => $code])->call('authenticate');
     $this->assertAuthenticatedAs($user);
@@ -564,7 +555,7 @@ it('will not accept a code against a swapped-in address', function (): void {
     // Someone editing the request to name another address. The address
     // signed in with is the locked one the code went to, never the form's.
     $component
-        ->fillForm(['email' => $other->email, 'code' => ($this->readCodes)()[0]])
+        ->fillForm(['email' => $other->email, 'code' => issuedCodes()[0]])
         ->call('authenticate');
 
     $this->assertAuthenticatedAs($user);
@@ -578,7 +569,7 @@ it('clears the boxes after a wrong code so the next try starts clean', function 
         ->fillForm(['email' => $user->email])
         ->call('requestCode');
 
-    $wrongCode = str_pad((string) (((int) ($this->readCodes)()[0] + 1) % 1000000), 6, '0', STR_PAD_LEFT);
+    $wrongCode = str_pad((string) (((int) issuedCodes()[0] + 1) % 1000000), 6, '0', STR_PAD_LEFT);
 
     $component
         ->fillForm(['code' => $wrongCode])
@@ -595,10 +586,10 @@ it('replaces a code burnt by wrong guesses straight away', function (): void {
         ->fillForm(['email' => $user->email])
         ->call('requestCode');
 
-    $user->oneTimePasswords()->update(['attempts' => (int) config('otp.max_attempts')]);
+    $user->oneTimePasswords()->update(['attempts' => config()->integer('otp.max_attempts')]);
 
     $component->call('resendCode')
-        ->fillForm(['code' => ($this->readCodes)()[1]])
+        ->fillForm(['code' => issuedCodes()[1]])
         ->call('authenticate')
         ->assertHasNoFormErrors();
 

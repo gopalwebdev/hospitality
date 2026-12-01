@@ -5,6 +5,7 @@ namespace App\Filament\Tenant\Resources\Menus\Tables;
 use App\Actions\Menus\ApplyMenuArrangement;
 use App\Actions\Menus\MoveCategoryToMenu;
 use App\Enums\MenuRailType;
+use App\Filament\Schemas\FormData;
 use App\Filament\Tables\Reordering;
 use App\Filament\Tenant\Resources\Menus\Pages\ArrangeMenu;
 use App\Filament\Tenant\Resources\Menus\RelationManagers\CategoryItemsRelationManager;
@@ -29,6 +30,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
+use LogicException;
 
 /**
  * A menu's outline, in the order a guest reads it: its featured items, its combos, its categories and their sub-categories.
@@ -52,6 +54,21 @@ use Illuminate\Support\Facades\Gate;
  *   the dropped order to App\Actions\Menus\ApplyMenuArrangement. The
  *   `reorderable()` call still matters: it renders the handles, and its
  *   condition is what Filament checks before accepting the write.
+ *
+ * @phpstan-type ArrangementRow array{
+ *     __key: string,
+ *     kind: string,
+ *     list: string,
+ *     rail: string|null,
+ *     id: int|null,
+ *     name: string,
+ *     type: string,
+ *     type_icon: Heroicon,
+ *     type_color: string,
+ *     meta: string,
+ *     state: string|null,
+ *     state_color: string|null,
+ * }
  */
 class MenuArrangementTable
 {
@@ -88,13 +105,13 @@ class MenuArrangementTable
                     // Built as HTML so a sub-category is drawn indented under
                     // its category, with a marker saying so.
                     ->html()
-                    ->formatStateUsing(fn (array $record): string => self::nameHtml($record)),
+                    ->formatStateUsing(fn (array $record): string => self::nameHtml(self::row($record))),
 
                 TextColumn::make('type')
                     ->label(__('panel.arrangement.type'))
                     ->badge()
-                    ->icon(fn (array $record): Heroicon => $record['type_icon'])
-                    ->color(fn (array $record): string => $record['type_color']),
+                    ->icon(fn (array $record): Heroicon => self::row($record)['type_icon'])
+                    ->color(fn (array $record): string => self::row($record)['type_color']),
 
                 TextColumn::make('meta')
                     ->label(__('panel.arrangement.contents'))
@@ -103,7 +120,7 @@ class MenuArrangementTable
                 TextColumn::make('state')
                     ->label(__('panel.shared.showing'))
                     ->badge()
-                    ->color(fn (array $record): string => $record['state_color'] ?? 'gray')
+                    ->color(fn (array $record): string => self::row($record)['state_color'] ?? 'gray')
                     // A rail is neither showing nor hidden: it is drawn when it
                     // has something in it.
                     ->placeholder(''),
@@ -111,11 +128,15 @@ class MenuArrangementTable
             // What each row is, and the list it is dragged within, as classes for
             // the page's own styles and its drag guard to read — see
             // resources/views/filament/tenant/resources/menus/pages/arrange-menu.blade.php.
-            ->recordClasses(fn (array $record): array => [
-                'menu-row',
-                'menu-row--'.($record['rail'] ?? $record['kind']),
-                'menu-list--'.$record['list'],
-            ])
+            ->recordClasses(function (array $record): array {
+                $row = self::row($record);
+
+                return [
+                    'menu-row',
+                    'menu-row--'.($row['rail'] ?? $row['kind']),
+                    'menu-list--'.$row['list'],
+                ];
+            })
             ->headerActions([
                 self::createCategoryAction('createCategory', $menu)->visible($mayManage),
                 // Always here, because a rail with nothing in it has no row to click.
@@ -128,13 +149,13 @@ class MenuArrangementTable
                 self::iconButton(self::openAction($menu)),
                 self::iconButton(self::createSubCategoryAction($menu))
                     // Two levels and no more, so only a top-level category holds one.
-                    ->visible(fn (array $record): bool => $mayManage && $record['kind'] === self::CATEGORY),
+                    ->visible(fn (array $record): bool => $mayManage && self::row($record)['kind'] === self::CATEGORY),
                 self::iconButton(self::renameAction($menu))
-                    ->visible(fn (array $record): bool => $mayManage && self::isCategoryRow($record)),
+                    ->visible(fn (array $record): bool => $mayManage && self::isCategoryRow(self::row($record))),
                 self::iconButton(self::moveCategoryAction($menu))
-                    ->visible(fn (array $record): bool => $mayManage && $record['kind'] === self::CATEGORY),
+                    ->visible(fn (array $record): bool => $mayManage && self::row($record)['kind'] === self::CATEGORY),
                 self::iconButton(self::deleteCategoryAction($menu))
-                    ->visible(fn (array $record): bool => $mayManage && self::isCategoryRow($record)),
+                    ->visible(fn (array $record): bool => $mayManage && self::isCategoryRow(self::row($record))),
             ])
             // Clicking a row opens what is in it.
             ->recordAction('open')
@@ -158,7 +179,7 @@ class MenuArrangementTable
      * a count of the items in each, its placed rails, and a count of what is in
      * each rail.
      *
-     * @return Collection<string, array<string, mixed>>
+     * @return Collection<string, ArrangementRow>
      */
     private static function rows(Menu $menu): Collection
     {
@@ -193,10 +214,11 @@ class MenuArrangementTable
 
         foreach ($menu->readingOrder($topLevel, $rails) as $entry) {
             if ($entry instanceof MenuRail) {
-                $count = (int) $contents->getAttribute(match ($entry->type) {
+                $count = $contents->getAttribute(match ($entry->type) {
                     MenuRailType::Featured => 'featured_items_count',
                     MenuRailType::Combos => 'combos_count',
                 });
+                $count = is_numeric($count) ? (int) $count : 0;
 
                 // An empty "Featured items · No items" row used to head every
                 // menu. A rail with nothing in it is not drawn; the header's
@@ -208,7 +230,7 @@ class MenuArrangementTable
                 continue;
             }
 
-            $children = $subCategories->get($entry->getKey(), new Collection);
+            $children = $subCategories->get($entry->id, new Collection);
 
             $rows[] = self::categoryRow($entry, self::CATEGORY, subCategoryCount: $children->count());
 
@@ -223,7 +245,7 @@ class MenuArrangementTable
     /**
      * A rail: what it is and how much is in it.
      *
-     * @return array<string, mixed>
+     * @return ArrangementRow
      */
     private static function railRow(MenuRail $rail, int $count): array
     {
@@ -232,9 +254,9 @@ class MenuArrangementTable
             'kind' => self::RAIL,
             'list' => self::TOP_LEVEL_LIST,
             'rail' => $rail->type->value,
-            'id' => $rail->getKey(),
+            'id' => $rail->id,
             'name' => $rail->type->label(),
-            'type' => __('panel.arrangement.rail'),
+            'type' => self::text('panel.arrangement.rail'),
             'type_icon' => self::railIcon($rail->type),
             'type_color' => self::railColor($rail->type),
             'meta' => match ($rail->type) {
@@ -249,24 +271,25 @@ class MenuArrangementTable
     /**
      * A category at either level.
      *
-     * @return array<string, mixed>
+     * @return ArrangementRow
      */
     private static function categoryRow(MenuCategory $category, string $kind, int $subCategoryCount): array
     {
         $isTopLevel = $kind === self::CATEGORY;
-        $itemCount = (int) $category->getAttribute('menu_items_count');
+        $itemCount = $category->getAttribute('menu_items_count');
+        $itemCount = is_numeric($itemCount) ? (int) $itemCount : 0;
         $items = trans_choice('panel.arrangement.items_count', $itemCount, ['count' => $itemCount]);
 
         return [
-            '__key' => ApplyMenuArrangement::categoryKey($category->getKey()),
+            '__key' => ApplyMenuArrangement::categoryKey($category->id),
             'kind' => $kind,
             'list' => $isTopLevel ? self::TOP_LEVEL_LIST : 'sub-'.$category->parent_id,
             'rail' => null,
-            'id' => $category->getKey(),
+            'id' => $category->id,
             'name' => $category->name,
             'type' => $isTopLevel
-                ? __('panel.categories.section')
-                : __('panel.sub_categories.section'),
+                ? self::text('panel.categories.section')
+                : self::text('panel.sub_categories.section'),
             'type_icon' => $isTopLevel ? Heroicon::OutlinedRectangleStack : Heroicon::OutlinedSquare2Stack,
             // Violet rather than primary: the tenant panel's primary is amber,
             // which is the featured items' colour.
@@ -275,9 +298,55 @@ class MenuArrangementTable
                 ? $items.' · '.trans_choice('panel.arrangement.sub_categories_count', $subCategoryCount, ['count' => $subCategoryCount])
                 : $items,
             'state' => $category->is_active
-                ? __('panel.shared.showing')
-                : __('panel.arrangement.hidden'),
+                ? self::text('panel.shared.showing')
+                : self::text('panel.arrangement.hidden'),
             'state_color' => $category->is_active ? 'success' : 'gray',
+        ];
+    }
+
+    /**
+     * A record as Filament hands it back to a column or an action, checked
+     * against the shape railRow() and categoryRow() built it in.
+     *
+     * Filament types a custom-data record as a bare array, so this is where it
+     * becomes an ArrangementRow again. A row that does not match is a bug in
+     * this file, and says so rather than rendering half a row.
+     *
+     * @param  array<mixed>  $record
+     * @return ArrangementRow
+     */
+    private static function row(array $record): array
+    {
+        $text = static function (string $key) use ($record): string {
+            $value = $record[$key] ?? null;
+
+            return is_string($value) ? $value : throw new LogicException(sprintf('An arrangement row has no %s.', $key));
+        };
+
+        $optionalText = static function (string $key) use ($record): ?string {
+            $value = $record[$key] ?? null;
+
+            return $value === null || is_string($value) ? $value : throw new LogicException(sprintf('An arrangement row has a malformed %s.', $key));
+        };
+
+        $id = $record['id'] ?? null;
+        $icon = $record['type_icon'] ?? null;
+
+        return [
+            '__key' => $text('__key'),
+            'kind' => $text('kind'),
+            'list' => $text('list'),
+            'rail' => $optionalText('rail'),
+            // Null on a rail nobody has placed yet: Menu::readingOrder() hands
+            // back an unsaved MenuRail for it, whatever the model's type says.
+            'id' => $id === null || is_int($id) ? $id : throw new LogicException('An arrangement row has a malformed id.'),
+            'name' => $text('name'),
+            'type' => $text('type'),
+            'type_icon' => $icon instanceof Heroicon ? $icon : throw new LogicException('An arrangement row has no icon.'),
+            'type_color' => $text('type_color'),
+            'meta' => $text('meta'),
+            'state' => $optionalText('state'),
+            'state_color' => $optionalText('state_color'),
         ];
     }
 
@@ -287,11 +356,11 @@ class MenuArrangementTable
      * Inline styles rather than utility classes — a panel is served Filament's
      * own stylesheet and carries no general Tailwind (.ai/rules/filament.md).
      *
-     * @param  array<string, mixed>  $record
+     * @param  ArrangementRow  $record
      */
     private static function nameHtml(array $record): string
     {
-        $name = e((string) $record['name']);
+        $name = e($record['name']);
 
         if ($record['kind'] !== self::SUB_CATEGORY) {
             return '<span style="font-weight:600">'.$name.'</span>';
@@ -328,10 +397,10 @@ class MenuArrangementTable
             ->label(__('panel.arrangement.open'))
             ->icon(Heroicon::OutlinedQueueList)
             ->color('primary')
-            ->modalHeading(fn (array $record): string => (string) $record['name'])
-            ->modalIcon(fn (array $record): Heroicon => $record['type_icon'])
-            ->modalIconColor(fn (array $record): string => $record['type_color'])
-            ->schema(fn (array $record): array => [self::contentsOf($record, $menu)]);
+            ->modalHeading(fn (array $record): string => self::row($record)['name'])
+            ->modalIcon(fn (array $record): Heroicon => self::row($record)['type_icon'])
+            ->modalIconColor(fn (array $record): string => self::row($record)['type_color'])
+            ->schema(fn (array $record): array => [self::contentsOf(self::row($record), $menu)]);
     }
 
     /**
@@ -374,12 +443,12 @@ class MenuArrangementTable
     /**
      * The table a row opens.
      *
-     * @param  array<string, mixed>  $record
+     * @param  ArrangementRow  $record
      */
     private static function contentsOf(array $record, Menu $menu): Livewire
     {
         if ($record['kind'] === self::RAIL) {
-            return self::railContents(MenuRailType::from((string) $record['rail']), $menu);
+            return self::railContents(MenuRailType::from($record['rail'] ?? ''), $menu);
         }
 
         return Livewire::make(CategoryItemsRelationManager::class, fn (): array => [
@@ -407,12 +476,12 @@ class MenuArrangementTable
         return Action::make($name)
             ->label(__('panel.arrangement.create_category'))
             ->icon(Heroicon::OutlinedPlus)
-            ->schema(fn (Schema $schema): Schema => MenuCategoryForm::configure($schema, $menu->getKey()))
+            ->schema(fn (Schema $schema): Schema => MenuCategoryForm::configure($schema, $menu->id))
             ->action(function (array $data) use ($menu): void {
                 Gate::authorize('create', MenuCategory::class);
 
                 $menu->categories()->create([
-                    ...$data,
+                    ...FormData::fields($data),
                     'position' => self::nextTopLevelPosition($menu),
                 ]);
 
@@ -426,8 +495,10 @@ class MenuArrangementTable
             ->label(__('panel.arrangement.edit'))
             ->icon(Heroicon::OutlinedPencilSquare)
             ->color('gray')
-            ->schema(fn (array $record, Schema $schema): Schema => self::categoryForm($schema, $menu, $record))
+            ->schema(fn (array $record, Schema $schema): Schema => self::categoryForm($schema, $menu, self::row($record)))
             ->fillForm(function (array $record) use ($menu): array {
+                $record = self::row($record);
+
                 $category = self::category($record, $menu);
                 $data = $category->attributesToArray();
 
@@ -436,11 +507,13 @@ class MenuArrangementTable
                     : MenuSubCategoryForm::fillTranslations($data, $category);
             })
             ->action(function (array $data, array $record) use ($menu): void {
+                $record = self::row($record);
+
                 $category = self::category($record, $menu);
 
                 Gate::authorize('update', $category);
 
-                $category->update($data);
+                $category->update(FormData::fields($data));
 
                 Notification::make()->title(__('panel.arrangement.saved'))->success()->send();
             });
@@ -455,16 +528,16 @@ class MenuArrangementTable
             // The category it was opened from is the parent's default rather
             // than filled in: filling a form with anything at all skips every
             // other field's default, "showing on the menu" included.
-            ->schema(fn (array $record, Schema $schema): Schema => MenuSubCategoryForm::configure($schema, $menu->getKey(), parentId: (int) $record['id']))
+            ->schema(fn (array $record, Schema $schema): Schema => MenuSubCategoryForm::configure($schema, $menu->id, parentId: self::row($record)['id']))
             ->action(function (array $data) use ($menu): void {
                 Gate::authorize('create', MenuCategory::class);
 
                 $parent = MenuCategory::query()
                     ->where('menu_id', $menu->getKey())
-                    ->findOrFail((int) $data['parent_id']);
+                    ->findOrFail(is_numeric($data['parent_id'] ?? null) ? (int) $data['parent_id'] : 0);
 
                 $menu->menuCategories()->create([
-                    ...$data,
+                    ...FormData::fields($data),
                     'position' => self::nextPosition($parent->children()),
                 ]);
 
@@ -498,12 +571,14 @@ class MenuArrangementTable
                     // Uniqueness is per menu and built on the English name, so
                     // a clash is caught here rather than after the form has passed.
                     ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail) use ($record, $menu): void {
-                        if (MoveCategoryToMenu::nameIsTakenOn(self::category($record, $menu), (int) $value)) {
+                        if (MoveCategoryToMenu::nameIsTakenOn(self::category(self::row($record), $menu), is_numeric($value) ? (int) $value : 0)) {
                             $fail(__('panel.categories.unique'));
                         }
                     }),
             ])
             ->action(function (array $data, array $record) use ($menu): void {
+                $record = self::row($record);
+
                 $category = self::category($record, $menu);
 
                 Gate::authorize('update', $category);
@@ -522,10 +597,12 @@ class MenuArrangementTable
             ->color('danger')
             ->requiresConfirmation()
             ->modalHeading(__('panel.arrangement.delete'))
-            ->modalDescription(fn (array $record): string => (string) ($record['kind'] === self::CATEGORY
+            ->modalDescription(fn (array $record): string => (string) (self::row($record)['kind'] === self::CATEGORY
                 ? __('panel.categories.delete_warning')
                 : __('panel.sub_categories.delete_warning')))
             ->action(function (array $record) use ($menu): void {
+                $record = self::row($record);
+
                 $category = self::category($record, $menu);
 
                 Gate::authorize('delete', $category);
@@ -558,26 +635,26 @@ class MenuArrangementTable
      * arrays, so the uniqueness rule has no record to ignore on its own and
      * would refuse a category saved under the name it already has.
      *
-     * @param  array<string, mixed>  $record
+     * @param  ArrangementRow  $record
      */
     private static function categoryForm(Schema $schema, Menu $menu, array $record): Schema
     {
         $category = self::category($record, $menu);
 
         return $record['kind'] === self::CATEGORY
-            ? MenuCategoryForm::configure($schema, $menu->getKey(), $category)
-            : MenuSubCategoryForm::configure($schema, $menu->getKey(), $category);
+            ? MenuCategoryForm::configure($schema, $menu->id, $category)
+            : MenuSubCategoryForm::configure($schema, $menu->id, $category);
     }
 
     /**
      * The category a row stands for, scoped to the menu being arranged.
      *
-     * @param  array<string, mixed>  $record
+     * @param  ArrangementRow  $record
      */
     private static function category(array $record, Menu $menu): MenuCategory
     {
         $menuId = $menu->getKey();
-        $categoryId = (int) $record['id'];
+        $categoryId = $record['id'] ?? throw new LogicException('A category row has no id.');
 
         // The schema, the form fill, a validation rule and the write all ask
         // for the row an action is about, so it is read once for the request.
@@ -587,11 +664,32 @@ class MenuArrangementTable
     }
 
     /**
-     * @param  array<string, mixed>  $record
+     * @param  ArrangementRow  $record
      */
     private static function isCategoryRow(array $record): bool
     {
         return in_array($record['kind'], [self::CATEGORY, self::SUB_CATEGORY], strict: true);
+    }
+
+    /**
+     * A MAX(position) as it comes back: null when there are no rows yet.
+     */
+    private static function position(mixed $max): int
+    {
+        return is_numeric($max) ? (int) $max : 0;
+    }
+
+    /**
+     * A line of the panel's own wording, from lang/en/panel.php.
+     *
+     * __() is typed to return an array as well, for a key naming a group of
+     * lines; every key read here names a single line.
+     */
+    private static function text(string $key): string
+    {
+        $line = __($key);
+
+        return is_string($line) ? $line : $key;
     }
 
     /**
@@ -601,7 +699,7 @@ class MenuArrangementTable
      */
     private static function nextPosition(HasMany $siblings): int
     {
-        return ((int) $siblings->max('position')) + 1;
+        return self::position($siblings->max('position')) + 1;
     }
 
     /**
@@ -609,7 +707,7 @@ class MenuArrangementTable
      */
     private static function nextTopLevelPosition(Menu $menu): int
     {
-        return max((int) $menu->categories()->max('position'), (int) $menu->rails()->max('position')) + 1;
+        return max(self::position($menu->categories()->max('position')), self::position($menu->rails()->max('position'))) + 1;
     }
 
     /**
@@ -619,6 +717,6 @@ class MenuArrangementTable
      */
     private static function otherMenus(Menu $menu): array
     {
-        return array_diff_key(MenuCategoryForm::menuOptions(), [$menu->getKey() => null]);
+        return array_diff_key(MenuCategoryForm::menuOptions(), [$menu->id => null]);
     }
 }

@@ -53,7 +53,8 @@ final readonly class CancelOrder
 
             $livePaymentId = $locked->paymentAllocations()
                 ->whereHas('payment', fn (Builder $payment): Builder => $payment->live())
-                ->value('payment_id');
+                ->first(['payment_id'])
+                ?->payment_id;
 
             throw_if(
                 $livePaymentId !== null,
@@ -73,7 +74,7 @@ final readonly class CancelOrder
 
             foreach ($taken->groupBy(fn (StockMovement $movement): string => $movement->menu_item_id !== null ? 'item-'.$movement->menu_item_id : 'option-'.$movement->menu_add_on_option_id) as $movements) {
                 $first = $movements->first();
-                $back = -1 * (int) $movements->sum('quantity_change');
+                $back = -1 * $movements->sum(fn (StockMovement $movement): int => $movement->quantity_change);
 
                 if (! $first instanceof StockMovement || $back <= 0) {
                     continue;

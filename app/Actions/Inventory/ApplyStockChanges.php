@@ -128,7 +128,7 @@ final readonly class ApplyStockChanges
             ->orderBy('id')
             ->lockForUpdate()
             ->get(['id', 'tenant_id', 'stock_quantity', 'availability'])
-            ->keyBy(fn (MenuItem $item): int => $item->getKey());
+            ->keyBy(fn (MenuItem $item): int => $item->id);
     }
 
     /**
@@ -151,7 +151,7 @@ final readonly class ApplyStockChanges
             ->orderBy('id')
             ->lockForUpdate()
             ->get(['id', 'tenant_id', 'stock_quantity'])
-            ->keyBy(fn (MenuAddOnOption $option): int => $option->getKey());
+            ->keyBy(fn (MenuAddOnOption $option): int => $option->id);
     }
 
     /**

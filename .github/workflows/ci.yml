@@ -43,6 +43,18 @@ jobs:
       - name: Check formatting
         run: composer lint:check
 
+      # Rector's cache lives in storage/framework/cache/rector (rector.php).
+      # Keyed per commit so each run saves its own, and restored from the
+      # newest one for the same config and lockfile, so only changed files
+      # are processed again.
+      - name: Restore the Rector cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: storage/framework/cache/rector
+          key: rector-${{ runner.os }}-${{ hashFiles('composer.lock', 'rector.php') }}-${{ github.sha }}
+          restore-keys: |
+            rector-${{ runner.os }}-${{ hashFiles('composer.lock', 'rector.php') }}-
+
       - name: Check refactorings
         run: composer refactor:check
 
@@ -60,8 +72,21 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
+      # PHPStan's result cache lives in storage/framework/cache/phpstan
+      # (phpstan.neon), and invalidates itself when the config or dependencies
+      # change, so restoring any recent one is safe.
+      - name: Restore the PHPStan result cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: storage/framework/cache/phpstan
+          key: phpstan-${{ runner.os }}-${{ hashFiles('composer.lock', 'phpstan.neon') }}-${{ github.sha }}
+          restore-keys: |
+            phpstan-${{ runner.os }}-${{ hashFiles('composer.lock', 'phpstan.neon') }}-
+            phpstan-${{ runner.os }}-
+
+      # `github` puts each error on the offending line of the pull request.
       - name: Analyse types
-        run: composer types:check
+        run: composer types:check -- --error-format=github
 
   frontend:
     name: Frontend
@@ -327,8 +352,8 @@ jobs:
             echo
             echo "| Stage | Job | Result | Detail |"
             echo "| --- | --- | --- | --- |"
-            echo "| Checks | Code style | $(mark "$CODE_STYLE") | \`pint\` + \`rector\` |"
-            echo "| Checks | Static analysis | $(mark "$STATIC_ANALYSIS") | \`phpstan\` |"
+            echo "| Checks | Code style | $(mark "$CODE_STYLE") | \`pint\` + \`rector\` (PHP 8.5) |"
+            echo "| Checks | Static analysis | $(mark "$STATIC_ANALYSIS") | \`phpstan\` + Larastan (level max, Octane) |"
             echo "| Checks | Frontend | $(mark "$FRONTEND") | $(detail "$FRONTEND_TOTALS") |"
             echo "| Suite | Tests | $(mark "$TESTS") | $(detail "$TESTS_TOTALS") |"
             echo "| Deploy | Staging | $(mark "$DEPLOY") | Laravel Cloud |"

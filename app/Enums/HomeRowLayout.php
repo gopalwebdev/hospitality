@@ -83,15 +83,13 @@ enum HomeRowLayout: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $layout): array {
-                $options[$layout->value] = $layout->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $layout) {
+            $options[$layout->value] = $layout->label();
+        }
+
+        return $options;
     }
 
     /**
@@ -101,14 +99,12 @@ enum HomeRowLayout: string
      */
     public static function descriptions(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $descriptions, self $layout): array {
-                $descriptions[$layout->value] = $layout->description();
+        $descriptions = [];
 
-                return $descriptions;
-            },
-            [],
-        );
+        foreach (self::cases() as $layout) {
+            $descriptions[$layout->value] = $layout->description();
+        }
+
+        return $descriptions;
     }
 }

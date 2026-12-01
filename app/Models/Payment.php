@@ -108,7 +108,7 @@ class Payment extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeLive(Builder $query): void
     {

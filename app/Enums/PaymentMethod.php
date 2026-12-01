@@ -71,15 +71,13 @@ enum PaymentMethod: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $method): array {
-                $options[$method->value] = $method->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $method) {
+            $options[$method->value] = $method->label();
+        }
+
+        return $options;
     }
 
     /**

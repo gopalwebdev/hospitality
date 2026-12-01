@@ -41,7 +41,7 @@ class PlatformPanelProvider extends PanelProvider
             ->default()
             ->id(FilamentPanel::Platform->value)
             ->path(FilamentPanel::Platform->path())
-            ->domain(config('app.domain'))
+            ->domain(config()->string('app.domain'))
             ->login(Login::class)
             ->brandName(FilamentPanel::Platform->brandName())
             ->brandLogo(fn (): View => view('filament.brand', ['panel' => FilamentPanel::Platform]))

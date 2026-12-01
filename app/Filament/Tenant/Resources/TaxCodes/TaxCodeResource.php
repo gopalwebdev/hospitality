@@ -6,6 +6,7 @@ use App\Filament\Tenant\Resources\TaxCodes\Pages\ListTaxCodes;
 use App\Filament\Tenant\Resources\TaxCodes\Schemas\TaxCodeForm;
 use App\Filament\Tenant\Resources\TaxCodes\Tables\TaxCodesTable;
 use App\Models\TaxCode;
+use App\Models\Tenant;
 use BackedEnum;
 use Filament\Facades\Filament;
 use Filament\Resources\Resource;
@@ -13,7 +14,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Model;
 
 /**
  * The HSN and SAC codes an item can be filed under, and the GST each carries.
@@ -73,10 +73,18 @@ class TaxCodeResource extends Resource
     {
         $tenant = Filament::getTenant();
 
-        $query = parent::getEloquentQuery();
+        // What Filament's own does for a resource that is not scoped to the
+        // tenant: drop the tenancy scope, so the shared catalogue is visible.
+        // Built here rather than taken from parent:: so the query is typed
+        // as TaxCode's and availableTo() is a known scope.
+        $query = TaxCode::query();
+        $panel = Filament::getCurrentOrDefaultPanel();
 
-        return $tenant instanceof Model
-            // @phpstan-ignore-next-line argument.type
+        if ($panel?->hasTenancy()) {
+            $query->withoutGlobalScope($panel->getTenancyScopeName());
+        }
+
+        return $tenant instanceof Tenant
             ? $query->availableTo($tenant)
             : $query->whereNull('tenant_id');
     }

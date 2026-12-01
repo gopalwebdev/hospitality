@@ -106,25 +106,33 @@ class ListOrders extends ListRecords
             // every badge would show the tab already being read. This asks
             // for the filters alone, which is what keeps a badge and the
             // list underneath it agreeing about the day.
-            $query = static::getResource()::getEloquentQuery();
+            $query = OrderResource::getEloquentQuery();
 
             $this->filterTableQuery($query);
 
             // Grouped rather than a conditional sum per case: one query
             // either way, and a status added later is counted without a line
             // of SQL being written for it.
-            $totals = $query
+            $rows = $query
                 ->reorder()
                 ->toBase()
                 ->select('orders.status')
                 ->selectRaw('count(*) as total')
                 ->groupBy('orders.status')
-                ->pluck('total', 'status');
+                ->get();
 
-            $counts = ['all' => (int) $totals->sum()];
+            $totals = [];
+
+            foreach ($rows as $row) {
+                if (is_string($row->status) && is_numeric($row->total)) {
+                    $totals[$row->status] = (int) $row->total;
+                }
+            }
+
+            $counts = ['all' => array_sum($totals)];
 
             foreach (OrderStatus::cases() as $status) {
-                $counts[$status->value] = (int) $totals->get($status->value, 0);
+                $counts[$status->value] = $totals[$status->value] ?? 0;
             }
 
             return $counts;

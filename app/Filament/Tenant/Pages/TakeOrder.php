@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Pages;
 
+use App\Actions\Baskets\GstSplit;
 use App\Actions\Baskets\PriceBasket;
 use App\Actions\Menus\ReadOrderableMenu;
 use App\Actions\Orders\PlaceOrder;
@@ -10,6 +11,7 @@ use App\Enums\Currency;
 use App\Enums\OrderSettlement;
 use App\Exceptions\InsufficientStock;
 use App\Exceptions\OrderRefused;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Tenant\Resources\Orders\OrderResource;
 use App\Filament\Tenant\Resources\Orders\Tables\OrdersTable;
@@ -71,6 +73,12 @@ use LogicException;
  * @property-read Schema $form
  *
  * @phpstan-import-type BasketLine from PriceBasket
+ * @phpstan-import-type PricedLine from PriceBasket
+ * @phpstan-import-type PricedCharge from PriceBasket
+ * @phpstan-import-type Shortage from InsufficientStock
+ *
+ * @phpstan-type Priced array{lines: list<PricedLine>, subtotal: int, tax: int, taxParts: GstSplit|null, pricesIncludeTax: bool, isUnionTerritory: bool, charges: list<PricedCharge>, total: int, shortages: list<Shortage>}
+ *
  * @phpstan-import-type OrderableSection from ReadOrderableMenu
  */
 class TakeOrder extends Page
@@ -115,7 +123,7 @@ class TakeOrder extends Page
     /** @var array{sections: list<OrderableSection>, groups: EloquentCollection<int, MenuAddOnGroup>}|null */
     private ?array $catalogue = null;
 
-    /** @var array<string, mixed>|null */
+    /** @var Priced|null */
     private ?array $priced = null;
 
     /** @var EloquentCollection<int, Order>|null */
@@ -250,7 +258,7 @@ class TakeOrder extends Page
                 // multiple SelectFilter reads a different key from a single
                 // one. Sending `value` is not an error — it is an unread
                 // parameter and a list showing every place's orders.
-                'location_id' => ['values' => [(string) $location->getKey()]],
+                'location_id' => ['values' => [(string) $location->id]],
                 // Cleared, because the question this link asks is "everything
                 // this place has taken", and the list opens on today alone.
                 'placed_between' => ['period' => null, 'from' => null, 'until' => null],
@@ -359,7 +367,7 @@ class TakeOrder extends Page
                 $label .= ' · '.$location->code;
             }
 
-            $options[$location->kind->label()][$location->getKey()] = $label;
+            $options[$location->kind->label()][$location->id] = $label;
         }
 
         return $options;
@@ -422,8 +430,7 @@ class TakeOrder extends Page
             ->whereDate('created_at', Date::now()->startOfDay())
             // Aliased exactly amount_paid and constrained to live payments,
             // the contract Order::amountPaid() reads it back under.
-            ->withSum(['paymentAllocations as amount_paid' => fn ($allocations) => $allocations
-                ->whereHas('payment', fn ($payment) => $payment->live())], 'amount')
+            ->withSum('livePaymentAllocations as amount_paid', 'amount')
             ->latest('id')
             ->get();
 
@@ -555,7 +562,7 @@ class TakeOrder extends Page
             ->modalWidth(Width::Large)
             ->schema(fn (array $arguments): array => $this->customiseSchema($arguments))
             ->action(function (array $arguments, array $data): void {
-                $itemId = (int) ($arguments['item'] ?? 0);
+                $itemId = FormData::integer($arguments, 'item');
                 $tile = $this->tileKeyed(ReadOrderableMenu::ITEM.':'.$itemId);
 
                 if ($tile === null) {
@@ -565,8 +572,8 @@ class TakeOrder extends Page
                 $this->addLine(
                     ReadOrderableMenu::ITEM,
                     $itemId,
-                    $this->choicesFrom($tile['groupLinks'], $data),
-                    max(1, (int) ($data['quantity'] ?? 1)),
+                    $this->choicesFrom($tile['groupLinks'], FormData::fields($data)),
+                    max(1, FormData::integer($data, 'quantity', 1)),
                 );
             });
     }
@@ -623,9 +630,9 @@ class TakeOrder extends Page
 
         $location = $this->location();
         $changing = $this->orderBeingChanged();
-        $settlement = OrderSettlement::from((string) $state['settlement']);
-        $label = filled($state['location_label'] ?? null) ? (string) $state['location_label'] : null;
-        $note = filled($state['note'] ?? null) ? (string) $state['note'] : null;
+        $settlement = OrderSettlement::from(FormData::text($state, 'settlement') ?? '');
+        $label = FormData::text($state, 'location_label');
+        $note = FormData::text($state, 'note');
 
         try {
             $order = $changing instanceof Order
@@ -741,7 +748,7 @@ class TakeOrder extends Page
     /**
      * What the basket comes to, as the guest app would have been told.
      *
-     * @return array<string, mixed>
+     * @return Priced
      */
     public function priced(): array
     {
@@ -771,15 +778,14 @@ class TakeOrder extends Page
     /**
      * One priced line, keyed by the basket key it belongs to.
      *
-     * @return array<string, array<string, mixed>>
+     * @return array<string, PricedLine>
      */
     public function pricedLines(): array
     {
         $byKey = [];
 
-        /** @var array<string, mixed> $line */
         foreach ($this->priced()['lines'] as $line) {
-            $byKey[(string) $line['key']] = $line;
+            $byKey[$line['key']] = $line;
         }
 
         return $byKey;
@@ -807,7 +813,7 @@ class TakeOrder extends Page
     public function isAtLimit(MenuItem|MenuCombo $tile, string $type): bool
     {
         return $tile->max_per_order !== null
-            && $this->heldCount($type, $tile->getKey()) >= $tile->max_per_order;
+            && $this->heldCount($type, $tile->id) >= $tile->max_per_order;
     }
 
     public function basketCount(): int
@@ -882,7 +888,7 @@ class TakeOrder extends Page
      */
     public function menu(): ?Menu
     {
-        $menuId = (int) ($this->data['menu_id'] ?? 0);
+        $menuId = FormData::integer($this->data ?? [], 'menu_id');
 
         foreach ($this->menus() as $menu) {
             if ($menu->getKey() === $menuId) {
@@ -898,7 +904,7 @@ class TakeOrder extends Page
      */
     public function location(): ?Location
     {
-        $locationId = (int) ($this->data['location_id'] ?? 0);
+        $locationId = FormData::integer($this->data ?? [], 'location_id');
 
         foreach ($this->locations() as $location) {
             if ($location->getKey() === $locationId) {
@@ -931,11 +937,11 @@ class TakeOrder extends Page
      * Off the collection already loaded for the side column, so a row of
      * icon buttons costs no query of its own.
      *
-     * @param  array<string, mixed>  $arguments
+     * @param  array<mixed>  $arguments
      */
     private function openOrderNamed(array $arguments): ?Order
     {
-        return $this->ordersHere()->firstWhere('id', (int) ($arguments['order'] ?? 0));
+        return $this->ordersHere()->firstWhere('id', FormData::integer($arguments, 'order'));
     }
 
     /**
@@ -958,8 +964,7 @@ class TakeOrder extends Page
         $order = Order::query()
             ->where('tenant_id', $this->tenant()->getKey())
             ->whereKey($this->orderId)
-            ->withSum(['paymentAllocations as amount_paid' => fn ($allocations) => $allocations
-                ->whereHas('payment', fn ($payment) => $payment->live())], 'amount')
+            ->withSum('livePaymentAllocations as amount_paid', 'amount')
             ->with(['lines' => fn ($lines) => $lines->orderBy('position')->orderBy('id'), 'lines.choices'])
             ->first();
 
@@ -1129,12 +1134,12 @@ class TakeOrder extends Page
     /**
      * The modal's fields for one item: how many, then a field per group it offers.
      *
-     * @param  array<string, mixed>  $arguments
+     * @param  array<mixed>  $arguments
      * @return list<Component|Field>
      */
     private function customiseSchema(array $arguments): array
     {
-        $tile = $this->tileKeyed(ReadOrderableMenu::ITEM.':'.(int) ($arguments['item'] ?? 0));
+        $tile = $this->tileKeyed(ReadOrderableMenu::ITEM.':'.FormData::integer($arguments, 'item'));
 
         if ($tile === null) {
             return [];
@@ -1151,7 +1156,7 @@ class TakeOrder extends Page
                 ->minValue(1)
                 ->maxValue($item->max_per_order === null
                     ? 99
-                    : max(1, $item->max_per_order - $this->heldCount(ReadOrderableMenu::ITEM, $item->getKey())))
+                    : max(1, $item->max_per_order - $this->heldCount(ReadOrderableMenu::ITEM, $item->id)))
                 ->default(1)
                 ->required(),
         ];
@@ -1168,7 +1173,7 @@ class TakeOrder extends Page
             /** @var array<int, string> $options */
             $options = $group->options
                 ->mapWithKeys(fn (MenuAddOnOption $option): array => [
-                    $option->getKey() => $option->price === 0
+                    $option->id => $option->price === 0
                         ? $option->name
                         : $option->name.'  +'.$currency->format($option->price),
                 ])
@@ -1177,21 +1182,21 @@ class TakeOrder extends Page
             /** @var list<int> $defaults */
             $defaults = $group->options
                 ->filter(fn (MenuAddOnOption $option): bool => $option->is_default)
-                ->map(fn (MenuAddOnOption $option): int => $option->getKey())
+                ->map(fn (MenuAddOnOption $option): int => $option->id)
                 ->values()
                 ->all();
 
             // One pick is one value; anything else is the multi-select this
             // project uses wherever several answers are taken (.ai/rules/filament.md).
             $fields[] = $maxPicks === 1
-                ? Select::make('group_'.$group->getKey())
+                ? Select::make('group_'.$group->id)
                     ->label($group->name)
                     ->options($options)
                     ->default($defaults[0] ?? null)
                     ->required($group->is_required)
                     ->native(false)
                     ->live()
-                : Select::make('group_'.$group->getKey())
+                : Select::make('group_'.$group->id)
                     ->label($group->name)
                     ->options($options)
                     ->multiple()
@@ -1208,13 +1213,13 @@ class TakeOrder extends Page
                     continue;
                 }
 
-                $fields[] = TextInput::make('quantity_'.$option->getKey())
+                $fields[] = TextInput::make('quantity_'.$option->id)
                     ->label(__('panel.take_order.how_many', ['name' => $option->name]))
                     ->numeric()
                     ->minValue(1)
                     ->maxValue($allowed)
                     ->default(1)
-                    ->visible(fn (Get $get): bool => $this->isPicked($get('group_'.$group->getKey()), $option->getKey()));
+                    ->visible(fn (Get $get): bool => $this->isPicked($get('group_'.$group->id), $option->id));
             }
         }
 
@@ -1255,8 +1260,8 @@ class TakeOrder extends Page
     private function isPicked(mixed $state, int $optionId): bool
     {
         return is_array($state)
-            ? in_array($optionId, array_map(intval(...), $state), strict: true)
-            : (int) $state === $optionId;
+            ? in_array($optionId, array_map(static fn (mixed $picked): ?int => is_numeric($picked) ? (int) $picked : null, $state), strict: true)
+            : is_numeric($state) && (int) $state === $optionId;
     }
 
     /**
@@ -1278,9 +1283,13 @@ class TakeOrder extends Page
                 continue;
             }
 
-            $picked = $data['group_'.$group->getKey()] ?? null;
+            $picked = $data['group_'.$group->id] ?? null;
 
             foreach (is_array($picked) ? $picked : array_filter([$picked], filled(...)) as $optionId) {
+                if (! is_numeric($optionId)) {
+                    continue;
+                }
+
                 $optionId = (int) $optionId;
                 $option = $group->options->firstWhere('id', $optionId);
 
@@ -1292,7 +1301,7 @@ class TakeOrder extends Page
                     'optionId' => $optionId,
                     'quantity' => min(
                         $group->quantityAllowedFor($option, $link['maxPicks'] ?? $group->max_picks),
-                        max(1, (int) ($data['quantity_'.$optionId] ?? 1)),
+                        max(1, FormData::integer($data, 'quantity_'.$optionId, 1)),
                     ),
                 ];
             }
@@ -1347,11 +1356,11 @@ class TakeOrder extends Page
     }
 
     /**
-     * @param  array<string, mixed>  $arguments
+     * @param  array<mixed>  $arguments
      */
     private function itemNamed(array $arguments): ?MenuItem
     {
-        $tile = $this->tileKeyed(ReadOrderableMenu::ITEM.':'.(int) ($arguments['item'] ?? 0));
+        $tile = $this->tileKeyed(ReadOrderableMenu::ITEM.':'.FormData::integer($arguments, 'item'));
 
         return $tile !== null && $tile['model'] instanceof MenuItem ? $tile['model'] : null;
     }
@@ -1402,7 +1411,7 @@ class TakeOrder extends Page
         $options = [];
 
         foreach ($this->menus() as $menu) {
-            $options[$menu->getKey()] = $menu->name;
+            $options[$menu->id] = $menu->name;
         }
 
         return $options;

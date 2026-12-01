@@ -32,6 +32,6 @@ trait ReadsLoadedCounts
             return null;
         }
 
-        return $attributes[$key] === null ? 0 : (int) $attributes[$key];
+        return is_numeric($attributes[$key]) ? (int) $attributes[$key] : 0;
     }
 }

@@ -23,7 +23,7 @@ it('writes the code it issues to the one-time password log', function (): void {
     app(SendOneTimePassword::class)($user);
 
     expect($readCodes())->toHaveCount(1)
-        ->and($readCodes()[0])->toHaveLength((int) config('otp.length'));
+        ->and($readCodes()[0])->toHaveLength(config()->integer('otp.length'));
 });
 
 it('stores only a hash of the code it issues', function (): void {
@@ -44,7 +44,7 @@ it('gives the code the configured lifetime', function (): void {
     $oneTimePassword = app(SendOneTimePassword::class)(User::factory()->create());
 
     expect($oneTimePassword->expires_at->timestamp)
-        ->toBe(now()->addMinutes((int) config('otp.ttl'))->timestamp);
+        ->toBe(now()->addMinutes(config()->integer('otp.ttl'))->timestamp);
 });
 
 it('retires an outstanding code when a new one is issued', function (): void {
@@ -54,7 +54,7 @@ it('retires an outstanding code when a new one is issued', function (): void {
     $first = app(SendOneTimePassword::class)($user);
     app(SendOneTimePassword::class)($user);
 
-    expect($first->fresh()->hasBeenConsumed())->toBeTrue();
+    expect($first->fresh()?->hasBeenConsumed())->toBeTrue();
 });
 
 it('leaves other users codes alone', function (): void {
@@ -64,7 +64,7 @@ it('leaves other users codes alone', function (): void {
 
     app(SendOneTimePassword::class)(User::factory()->create());
 
-    expect($theirs->fresh()->hasBeenConsumed())->toBeFalse();
+    expect($theirs->fresh()?->hasBeenConsumed())->toBeFalse();
 });
 
 it('checks the code on a local machine too', function (): void {
@@ -186,12 +186,12 @@ it('counts a wrong guess against the code', function (): void {
 
     expect(app(VerifyOneTimePassword::class)($user, '000000'))
         ->toBe(OtpVerificationResult::Incorrect)
-        ->and($oneTimePassword->fresh()->attempts)->toBe(1);
+        ->and($oneTimePassword->fresh()?->attempts)->toBe(1);
 });
 
 it('burns the code once its attempts run out', function (): void {
     $user = User::factory()->create();
-    $maxAttempts = (int) config('otp.max_attempts');
+    $maxAttempts = config()->integer('otp.max_attempts');
     OneTimePassword::factory()->for($user)->code('123456')->create();
 
     for ($attempt = 1; $attempt < $maxAttempts; $attempt++) {

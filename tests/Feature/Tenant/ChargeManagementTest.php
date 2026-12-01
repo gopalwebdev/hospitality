@@ -41,7 +41,7 @@ function chargeNamed(string $name): Charge
 
 it('types a share of the bill as a percentage and stores it as basis points', function (): void {
     $tenant = Tenant::factory()->create();
-    $menus = Menu::factory()->count(2)->create(['tenant_id' => $tenant->getKey()]);
+    $menus = Menu::factory()->count(2)->create(['tenant_id' => $tenant->id]);
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     Livewire::test(ListCharges::class)
@@ -57,7 +57,7 @@ it('types a share of the bill as a percentage and stores it as basis points', fu
 
     // Basis points, like a tax rate, so the arithmetic behind a bill stays in
     // integers: 10% of ₹500.00 is exactly ₹50.00.
-    expect($charge->tenant_id)->toBe($tenant->getKey())
+    expect($charge->tenant_id)->toBe($tenant->id)
         ->and($charge->rate)->toBe(1000)
         ->and($charge->amount)->toBeNull()
         ->and($charge->amountOn(50000))->toBe(5000)
@@ -67,7 +67,7 @@ it('types a share of the bill as a percentage and stores it as basis points', fu
 
 it('types a fixed amount as money and stores it in minor units', function (): void {
     $tenant = Tenant::factory()->create();
-    Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    Menu::factory()->create(['tenant_id' => $tenant->id]);
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     Livewire::test(ListCharges::class)
@@ -90,7 +90,7 @@ it('types a fixed amount as money and stores it in minor units', function (): vo
 
 it('fills a charge\'s tax rate and code from a picked tax code, and clears both when it is cleared', function (): void {
     $tenant = Tenant::factory()->create();
-    Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    Menu::factory()->create(['tenant_id' => $tenant->id]);
     $taxCode = TaxCode::factory()->ofTenant($tenant)->taxedAt(1800)->create(['code' => '996331']);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -103,7 +103,7 @@ it('fills a charge\'s tax rate and code from a picked tax code, and clears both 
             'name' => [Locale::English->value => 'Service Charge'],
             'calculation' => ChargeCalculation::Percentage->value,
             'rate_percentage' => '10',
-            'tax_code_id' => $taxCode->getKey(),
+            'tax_code_id' => $taxCode->id,
             'tax_rate_percentage' => '18',
             'hsn_sac_code' => '996331',
             'is_active' => true,
@@ -137,8 +137,8 @@ it('fills a charge\'s tax rate and code from a picked tax code, and clears both 
 
 it('limits a charge to the menus chosen for it', function (): void {
     $tenant = Tenant::factory()->create();
-    $inRoomDining = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $roomRequests = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $inRoomDining = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $roomRequests = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
@@ -147,16 +147,16 @@ it('limits a charge to the menus chosen for it', function (): void {
             'name' => [Locale::English->value => 'Room Service Fee'],
             'calculation' => ChargeCalculation::FixedAmount->value,
             'amount' => '50',
-            'menus' => [$inRoomDining->getKey()],
+            'menus' => [$inRoomDining->id],
             'is_active' => true,
         ])
         ->assertHasNoActionErrors();
 
     $charge = chargeNamed('Room Service Fee');
 
-    expect($charge->menus()->pluck('menus.id')->all())->toBe([$inRoomDining->getKey()])
-        ->and(Charge::query()->withoutGlobalScopes()->forMenu($inRoomDining->getKey())->pluck('id')->all())->toBe([$charge->getKey()])
-        ->and(Charge::query()->withoutGlobalScopes()->forMenu($roomRequests->getKey())->exists())->toBeFalse();
+    expect($charge->menus()->pluck('menus.id')->all())->toBe([$inRoomDining->id])
+        ->and(Charge::query()->withoutGlobalScopes()->forMenu($inRoomDining->id)->pluck('id')->all())->toBe([$charge->id])
+        ->and(Charge::query()->withoutGlobalScopes()->forMenu($roomRequests->id)->exists())->toBeFalse();
 });
 
 it('asks which menus a charge is added to', function (): void {
@@ -188,7 +188,7 @@ it('refuses another tenant\'s menu for a charge', function (): void {
             'name' => [Locale::English->value => 'Room Service Fee'],
             'calculation' => ChargeCalculation::FixedAmount->value,
             'amount' => '50',
-            'menus' => [$theirMenu->getKey()],
+            'menus' => [$theirMenu->id],
             'is_active' => true,
         ])
         ->assertHasActionErrors(['menus']);
@@ -200,7 +200,7 @@ it('clears the number a charge stops using when its calculation changes', functi
     $tenant = Tenant::factory()->create();
     $charge = Charge::factory()
         ->percentage(1000)
-        ->onMenus(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->onMenus(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -266,7 +266,7 @@ it('puts charges in the order they are dragged into', function (): void {
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     Livewire::test(ListCharges::class)
-        ->call('reorderTable', [(string) $second->getKey(), (string) $first->getKey()]);
+        ->call('reorderTable', [(string) $second->id, (string) $first->id]);
 
     expect($second->refresh()->position)->toBeLessThan($first->refresh()->position);
 });

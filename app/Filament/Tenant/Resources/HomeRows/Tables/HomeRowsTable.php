@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources\HomeRows\Tables;
 
 use App\Enums\HomeRowLayout;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\TranslatedFields;
 use App\Filament\Tables\Reordering;
 use App\Filament\Tenant\Resources\HomeRows\Schemas\HomeRowForm;
@@ -66,7 +67,7 @@ class HomeRowsTable
                 EditAction::make()
                     ->iconButton()
                     ->icon(Heroicon::OutlinedPencilSquare)
-                    ->mutateRecordDataUsing(fn (array $data, HomeRow $record): array => HomeRowForm::fillTranslations($data, $record)),
+                    ->mutateRecordDataUsing(fn (array $data, HomeRow $record): array => HomeRowForm::fillTranslations(FormData::fields($data), $record)),
 
                 DeleteAction::make()
                     ->iconButton()

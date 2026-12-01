@@ -113,7 +113,7 @@ class MenuCombo extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeOrderable(Builder $query): void
     {
@@ -122,7 +122,7 @@ class MenuCombo extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeInMenuOrder(Builder $query): void
     {

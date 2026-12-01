@@ -52,7 +52,7 @@ it('creates a location on the tenant in the panel', function (): void {
 
     $location = locationNamed('Room 204');
 
-    expect($location->tenant_id)->toBe($tenant->getKey())
+    expect($location->tenant_id)->toBe($tenant->id)
         ->and($location->kind)->toBe(LocationKind::Room)
         ->and($location->code)->toBe('204')
         ->and($location->capacity)->toBe(2);
@@ -95,7 +95,7 @@ it('shows a hotel no Table tab, and a restaurant no Room tab', function (): void
 
     // The tabs follow the tenant's type too, not every case of the enum —
     // a hotel reading a permanently empty "Table 0" tab is noise.
-    $tabs = array_keys(Livewire::test(ListLocations::class)->instance()->getTabs());
+    $tabs = array_keys(componentOf(Livewire::test(ListLocations::class), ListLocations::class)->getTabs());
 
     expect($tabs)->toBe(['all', LocationKind::Room->value, LocationKind::Area->value]);
 });
@@ -114,7 +114,7 @@ it('creates a whole range of locations at once', function (): void {
         ->assertHasNoActionErrors();
 
     // A hotel does not add two hundred rooms one at a time.
-    expect(Location::query()->withoutGlobalScopes()->where('tenant_id', $tenant->getKey())->count())->toBe(5)
+    expect(Location::query()->withoutGlobalScopes()->where('tenant_id', $tenant->id)->count())->toBe(5)
         ->and(locationNamed('Room 103')->kind)->toBe(LocationKind::Room);
 });
 
@@ -140,7 +140,7 @@ it('drags locations into the order a guest reads them', function (): void {
     // reorderTable() short-circuits on the reorder() policy method, so calling
     // it for real is the only thing that proves the drag works.
     Livewire::test(ListLocations::class)
-        ->call('reorderTable', [$second->getKey(), $first->getKey()]);
+        ->call('reorderTable', [$second->id, $first->id]);
 
     expect($first->fresh()?->position)->toBe(2)
         ->and($second->fresh()?->position)->toBe(1);

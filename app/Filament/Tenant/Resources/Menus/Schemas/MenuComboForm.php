@@ -150,29 +150,34 @@ class MenuComboForm
         }
 
         // once(): a repeater asks every row's select for its options.
-        return once(fn (): array => MenuItem::query()
-            ->onMenu($menuId)
-            ->where('kind', MenuItemKind::Consumable)
-            ->with(['menuCategory:id,parent_id,name,position', 'menuCategory.parent:id,name,position'])
-            ->inMenuOrder()
-            ->get()
-            ->sortBy(function (MenuItem $item): array {
-                $category = $item->menuCategory;
-                $topLevel = $category->parent ?? $category;
+        return once(function () use ($menuId): array {
+            $items = MenuItem::query()
+                ->onMenu($menuId)
+                ->where('kind', MenuItemKind::Consumable)
+                ->with(['menuCategory:id,parent_id,name,position', 'menuCategory.parent:id,name,position'])
+                ->inMenuOrder()
+                ->get()
+                ->sortBy(function (MenuItem $item): array {
+                    $category = $item->menuCategory;
+                    $topLevel = $category->parent ?? $category;
 
-                return [
-                    $topLevel->position,
-                    $topLevel->getKey(),
-                    $category->parent === null ? -1 : $category->position,
-                    $category->getKey(),
-                    $item->position,
-                ];
-            })
-            ->reduce(function (array $groups, MenuItem $item): array {
-                $groups[$item->menuCategory->path()][$item->getKey()] = $item->name;
+                    return [
+                        $topLevel->position,
+                        $topLevel->getKey(),
+                        $category->parent === null ? -1 : $category->position,
+                        $category->getKey(),
+                        $item->position,
+                    ];
+                });
 
-                return $groups;
-            }, []));
+            $groups = [];
+
+            foreach ($items as $item) {
+                $groups[$item->menuCategory->path()][$item->id] = $item->name;
+            }
+
+            return $groups;
+        });
     }
 
     /**

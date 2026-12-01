@@ -147,6 +147,20 @@ class Order extends Model
     }
 
     /**
+     * The allocations of payments that still stand: what amountPaid() adds up.
+     *
+     * A list query loads the sum as `withSum('livePaymentAllocations as
+     * amount_paid', 'amount')`, which is the alias and constraint
+     * amountPaid() reads back.
+     *
+     * @return HasMany<OrderPayment, $this>
+     */
+    public function livePaymentAllocations(): HasMany
+    {
+        return $this->paymentAllocations()->whereHas('payment', fn (Builder $payment): Builder => $payment->live());
+    }
+
+    /**
      * The payments that settled this order, with how much of each went to it.
      *
      * @return BelongsToMany<Payment, $this>
@@ -211,7 +225,7 @@ class Order extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeLive(Builder $query): void
     {
@@ -221,19 +235,21 @@ class Order extends Model
     /**
      * How much of this order's total has been paid, ignoring a voided payment.
      *
-     * Prefers a withSum(['paymentAllocations as amount_paid' => ...], 'amount')
+     * Prefers a withSum('livePaymentAllocations as amount_paid', 'amount')
      * value already loaded for the page (.ai/rules/models.md) — a list query
-     * must alias its sum exactly `amount_paid` and constrain it to live
-     * payments for this to read right — and falls back to a fresh query
-     * otherwise. RecordPayment sums fresh under its own lock rather than
+     * must alias its sum exactly `amount_paid` for this to read right — and
+     * falls back to a fresh query otherwise. RecordPayment sums fresh under its own lock rather than
      * trusting either.
      */
     public function amountPaid(): int
     {
-        return $this->loadedCount('amount_paid')
-            ?? (int) $this->paymentAllocations()
-                ->whereHas('payment', fn (Builder $payment): Builder => $payment->live())
-                ->sum('amount');
+        if (($loaded = $this->loadedCount('amount_paid')) !== null) {
+            return $loaded;
+        }
+
+        $sum = $this->livePaymentAllocations()->sum('amount');
+
+        return is_numeric($sum) ? (int) $sum : 0;
     }
 
     /**
@@ -297,7 +313,7 @@ class Order extends Model
      * Orders still owing money: the sum of their live (non-voided) payment
      * allocations comes to less than the order's own total.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeUnsettled(Builder $query): void
     {
@@ -305,7 +321,7 @@ class Order extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeSettled(Builder $query): void
     {

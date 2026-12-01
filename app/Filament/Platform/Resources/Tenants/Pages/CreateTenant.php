@@ -66,7 +66,7 @@ class CreateTenant extends CreateRecord
         $tenant = $this->getRecord();
 
         if (! $tenant instanceof Tenant) {
-            return $this->getResource()::getUrl('index');
+            return TenantResource::getUrl('index');
         }
 
         Notification::make()

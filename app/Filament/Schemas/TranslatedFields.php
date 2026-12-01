@@ -68,15 +68,9 @@ final class TranslatedFields
     {
         return ToggleButtons::make(self::LOCALE_KEY)
             ->label(__('panel.shared.editing_language'))
-            ->options(array_reduce(
-                Locale::cases(),
-                static function (array $options, Locale $locale): array {
-                    $options[$locale->value] = $locale->label();
-
-                    return $options;
-                },
-                [],
-            ))
+            ->options(collect(Locale::cases())
+                ->mapWithKeys(static fn (Locale $locale): array => [$locale->value => $locale->label()])
+                ->all())
             ->default(static fn (): string => self::workingLocale()->value)
             ->formatStateUsing(static fn (mixed $state): string => (
                 (is_string($state) ? Locale::tryFrom($state) : null) ?? self::workingLocale()

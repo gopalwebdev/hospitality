@@ -160,7 +160,11 @@ final readonly class CopyBasketOntoOrder
             return new EloquentCollection;
         }
 
-        return $query->withoutGlobalScopes()->whereKey($ids)->get($columns)->keyBy(fn (Model $row): int => (int) $row->getKey());
+        return $query->withoutGlobalScopes()->whereKey($ids)->get($columns)->keyBy(static function (Model $row): int {
+            $key = $row->getKey();
+
+            return is_int($key) ? $key : throw new LogicException(sprintf('%s has a key that is not an integer.', $row::class));
+        });
     }
 
     /**

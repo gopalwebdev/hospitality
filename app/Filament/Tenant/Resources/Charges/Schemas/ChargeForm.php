@@ -138,8 +138,8 @@ class ChargeForm
                             ->rule(fn (): Closure => function (string $attribute, mixed $value, Closure $fail): void {
                                 $offered = array_keys(MenuCategoryForm::menuOptions());
 
-                                foreach ((array) $value as $menuId) {
-                                    if (! in_array((int) $menuId, $offered, strict: true)) {
+                                foreach (is_array($value) ? $value : array_filter([$value], filled(...)) as $menuId) {
+                                    if (! is_numeric($menuId) || ! in_array((int) $menuId, $offered, strict: true)) {
                                         $fail(__('panel.charges.menus_invalid'));
 
                                         return;
@@ -180,18 +180,18 @@ class ChargeForm
     {
         $data['rate'] = blank($data['rate_percentage'] ?? null)
             ? null
-            : PricingFields::toBasisPoints($data['rate_percentage']);
+            : PricingFields::toBasisPoints(PricingFields::typedNumber($data['rate_percentage']));
 
         $data['amount'] = blank($data['amount'] ?? null)
             ? null
-            : PricingFields::currency()->toMinorUnits($data['amount']);
+            : PricingFields::currency()->toMinorUnits(PricingFields::typedNumber($data['amount']));
 
         // Whatever the picker filled, or null — which is "the tenant's own
         // rate" (Charge::taxRate()). Not `rate`: that is what this charge
         // itself adds to a bill, a different number from what it is taxed at.
         $data['tax_rate'] = blank($data['tax_rate_percentage'] ?? null)
             ? null
-            : PricingFields::toBasisPoints($data['tax_rate_percentage']);
+            : PricingFields::toBasisPoints(PricingFields::typedNumber($data['tax_rate_percentage']));
 
         // `amount` and `hsn_sac_code` are typed and stored under the same
         // name, so they were converted (or left alone) in place above; only
@@ -212,15 +212,15 @@ class ChargeForm
     {
         $data['rate_percentage'] = blank($data['rate'] ?? null)
             ? null
-            : PricingFields::toPercentage((int) $data['rate']);
+            : PricingFields::toPercentage(PricingFields::storedInteger($data['rate']));
 
         $data['amount'] = blank($data['amount'] ?? null)
             ? null
-            : PricingFields::currency()->toMajorUnits((int) $data['amount']);
+            : PricingFields::currency()->toMajorUnits(PricingFields::storedInteger($data['amount']));
 
         $data['tax_rate_percentage'] = blank($data['tax_rate'] ?? null)
             ? null
-            : PricingFields::toPercentage((int) $data['tax_rate']);
+            : PricingFields::toPercentage(PricingFields::storedInteger($data['tax_rate']));
 
         return $data;
     }

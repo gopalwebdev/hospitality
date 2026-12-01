@@ -26,7 +26,7 @@ class RolesAndPermissionsSeeder extends Seeder
 
     public function run(): void
     {
-        $guard = config('auth.defaults.guard');
+        $guard = config()->string('auth.defaults.guard');
 
         foreach (PermissionEnum::cases() as $permission) {
             Permission::findOrCreate($permission->value, $guard);

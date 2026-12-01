@@ -16,7 +16,9 @@ use App\Models\MenuItemAddOnGroup;
 use App\Models\MenuRail;
 use App\Models\Tenant;
 use App\Models\TenantSetting;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Collection;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -65,10 +67,7 @@ class MenuController extends Controller
 
         $orderable = ItemAvailability::orderableValues();
 
-        $items = fn ($items) => $items
-            ->select($this->itemColumns())
-            ->whereIn('availability', $orderable)
-            ->inMenuOrder();
+        $items = fn (HasMany $items): HasMany => $this->orderableItems($items, $orderable);
 
         $sections = MenuCategory::query()
             // position is read as well as ordered by: it is what places a
@@ -98,7 +97,7 @@ class MenuController extends Controller
         $featured = MenuItem::query()
             ->select($this->itemColumns())
             ->where('tenant_id', $tenant->getKey())
-            ->featuredOnMenu($menu->getKey())
+            ->featuredOnMenu($menu->id)
             ->orderable()
             ->inFeaturedOrder()
             ->get();
@@ -125,7 +124,7 @@ class MenuController extends Controller
         // The groups an item offers, in its own order: those with at least one
         // option a guest can have.
         $offeredGroupLinks = fn (MenuItem $item): array => array_values(array_filter(
-            $groupLinksByItem[$item->getKey()] ?? [],
+            $groupLinksByItem[$item->id] ?? [],
             fn (array $link): bool => $groups->get($link['id'])?->options->isNotEmpty() ?? false,
         ));
 
@@ -137,7 +136,7 @@ class MenuController extends Controller
             ->whereIn('availability', $orderable)
             // A combo has no count of its own and draws on its items', so one
             // holding a counted item with none left cannot be had either.
-            ->whereDoesntHave('comboItems.menuItem', fn ($item) => $item->where('stock_quantity', 0))
+            ->whereDoesntHave('comboItems.menuItem', fn (Builder $item) => $item->where('stock_quantity', 0))
             ->with(['comboItems' => fn ($comboItems) => $comboItems
                 ->select(['id', 'menu_combo_id', 'menu_item_id', 'quantity'])
                 ->with(['menuItem' => fn ($item) => $item->select(['id', 'name', 'kind', 'diets'])])
@@ -180,7 +179,7 @@ class MenuController extends Controller
             'order' => array_map(
                 fn (MenuRail|MenuCategory $entry): string|int => $entry instanceof MenuRail
                     ? $entry->type->value
-                    : $entry->getKey(),
+                    : $entry->id,
                 $menu->readingOrder($sections, $this->rails($menu)),
             ),
             'sections' => $sections->map(fn (MenuCategory $category): array => [
@@ -195,7 +194,7 @@ class MenuController extends Controller
                         'items' => $child->menuItems->map($present)->values()->all(),
                     ])->values()->all(),
             ])->values()->all(),
-            'addOnGroups' => $this->presentAddOnGroups($groups, $this->shownItems($sections, $featured)->flatMap($offeredGroupLinks)->pluck('id')),
+            'addOnGroups' => $this->presentAddOnGroups($groups, $this->shownItems($sections, $featured)->flatMap($offeredGroupLinks)->map(fn (array $link): int => $link['id'])),
             'tax' => $this->tax($tenant),
             'charges' => $this->charges($tenant, $menu),
             // Whether the doors are open, and this weekday's hours, so a guest
@@ -211,6 +210,21 @@ class MenuController extends Controller
     }
 
     /**
+     * A category's items as an eager load narrows them: what a guest can order, in menu order.
+     *
+     * @param  HasMany<MenuItem, MenuCategory>  $items
+     * @param  list<string>  $orderable
+     * @return HasMany<MenuItem, MenuCategory>
+     */
+    private function orderableItems(HasMany $items, array $orderable): HasMany
+    {
+        return $items
+            ->select($this->itemColumns())
+            ->whereIn('availability', $orderable)
+            ->inMenuOrder();
+    }
+
+    /**
      * The add-on groups each item on the page offers, in that item's own order, with this item's own cap on each.
      *
      * One query for every item, featured ones included.
@@ -222,7 +236,7 @@ class MenuController extends Controller
     private function addOnGroupLinksByItem(EloquentCollection $sections, EloquentCollection $featured): array
     {
         $itemIds = $this->shownItems($sections, $featured)
-            ->map(fn (MenuItem $item): int => $item->getKey())
+            ->map(fn (MenuItem $item): int => $item->id)
             ->unique()
             ->values()
             ->all();
@@ -268,7 +282,7 @@ class MenuController extends Controller
                 ->available()
                 ->inMenuOrder()])
             ->get()
-            ->keyBy(fn (MenuAddOnGroup $group): int => $group->getKey());
+            ->keyBy(fn (MenuAddOnGroup $group): int => $group->id);
     }
 
     /**
@@ -279,7 +293,7 @@ class MenuController extends Controller
      */
     private function requiredGroupsCanBeMet(MenuItem $item, array $groupLinksByItem, EloquentCollection $groups): bool
     {
-        foreach ($groupLinksByItem[$item->getKey()] ?? [] as $link) {
+        foreach ($groupLinksByItem[$item->id] ?? [] as $link) {
             $group = $groups->get($link['id']);
 
             if ($group instanceof MenuAddOnGroup && ! $group->canBeMetBy($group->picksOffered($link['maxPicks']))) {
@@ -302,7 +316,7 @@ class MenuController extends Controller
         $offered = $offeredIds->unique()->flip();
 
         return array_values($groups
-            ->filter(fn (MenuAddOnGroup $group): bool => $offered->has($group->getKey()))
+            ->filter(fn (MenuAddOnGroup $group): bool => $offered->has($group->id))
             ->map(fn (MenuAddOnGroup $group): array => [
                 'id' => $group->getKey(),
                 'name' => $group->name,
@@ -435,11 +449,11 @@ class MenuController extends Controller
             ->select(['id', 'name', 'rate', 'amount'])
             ->where('tenant_id', $tenant->getKey())
             ->active()
-            ->forMenu($menu->getKey())
+            ->forMenu($menu->id)
             ->inMenuOrder()
             ->get()
             ->map(fn (Charge $charge): array => [
-                'id' => $charge->getKey(),
+                'id' => $charge->id,
                 'name' => $charge->name,
                 'rate' => $charge->rate,
                 'amount' => $charge->amount,

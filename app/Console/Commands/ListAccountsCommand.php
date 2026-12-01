@@ -5,6 +5,8 @@ namespace App\Console\Commands;
 use App\Enums\Role;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Console\Attributes\Description;
+use Illuminate\Console\Attributes\Signature;
 use Illuminate\Console\Command;
 
 /**
@@ -13,14 +15,10 @@ use Illuminate\Console\Command;
  * This reads the database rather than the seeders, so it stays true after
  * accounts are added or moved by hand.
  */
+#[Description('List the accounts that can sign in to each panel')]
+#[Signature('accounts:list')]
 class ListAccountsCommand extends Command
 {
-    #[\Override]
-    protected $signature = 'accounts:list';
-
-    #[\Override]
-    protected $description = 'List the accounts that can sign in to each panel';
-
     public function handle(): int
     {
         $rows = [

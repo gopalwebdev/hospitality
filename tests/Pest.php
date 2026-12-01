@@ -1,16 +1,28 @@
 <?php
 
-use App\Enums\Diet;
 use App\Enums\FilamentPanel;
+use App\Enums\Locale;
 use App\Enums\Role;
 use App\Models\MenuItem;
+use App\Models\Role as RoleModel;
 use App\Models\Tenant;
+use App\Models\TenantSetting;
 use App\Models\User;
 use Filament\Facades\Filament;
+use Filament\Panel;
+use Filament\Tables\Contracts\HasTable;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Enumerable;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Illuminate\Testing\PendingCommand;
+use Illuminate\Testing\TestResponse;
+use Livewire\Component;
+use Livewire\Features\SupportTesting\Testable;
+use Symfony\Component\HttpFoundation\Response;
 use Tests\TestCase;
 
 /*
@@ -60,15 +72,54 @@ function captureIssuedCodes(): Closure
 
     Log::forgetChannel('otp');
 
-    return function () use ($path): array {
-        if (! file_exists($path)) {
-            return [];
-        }
+    return issuedCodes(...);
+}
 
-        preg_match_all('/"code":"(\d+)"/', (string) file_get_contents($path), $matches);
+/**
+ * Every sign-in code logged since captureIssuedCodes() redirected the channel.
+ *
+ * Read from the path this test's config holds, so it needs no state of its
+ * own carried between the test and its beforeEach().
+ *
+ * @return list<string>
+ */
+function issuedCodes(): array
+{
+    $path = config()->string('logging.channels.otp.path');
 
-        return $matches[1];
-    };
+    if (! file_exists($path)) {
+        return [];
+    }
+
+    preg_match_all('/"code":"(\d+)"/', (string) file_get_contents($path), $matches);
+
+    return $matches[1];
+}
+
+/**
+ * Authenticate as a user for the rest of the test, as `$this->actingAs()` does.
+ *
+ * The helpers below run outside the test closure, where `test()` hands back
+ * Pest's proxy rather than the test case; this does what InteractsWithAuthentication::be()
+ * does, typed, so it can be called from anywhere in the suite.
+ */
+function signInAs(User $user): void
+{
+    $user->wasRecentlyCreated = false;
+
+    auth()->guard()->setUser($user);
+    auth()->shouldUse(config()->string('auth.defaults.guard'));
+}
+
+/**
+ * A tenant's settings row, which every tenant is created with.
+ *
+ * The relation is a HasOne and so typed nullable; a test that reaches for the
+ * settings of a tenant without them is broken, and says so here.
+ */
+function settingsOf(Tenant $tenant): TenantSetting
+{
+    return $tenant->settings ?? throw new LogicException(sprintf('Tenant %d has no settings row.', $tenant->id));
 }
 
 /**
@@ -81,7 +132,7 @@ function enterTenantPanel(Tenant $tenant, Role $role): User
     $user->assignRole($role->value);
     $user->tenants()->attach($tenant);
 
-    test()->actingAs($user);
+    signInAs($user);
     Filament::setCurrentPanel(FilamentPanel::Tenant->value);
 
     // Booting is what registers the tenancy global scopes, which a request
@@ -104,7 +155,7 @@ function taxTenantAt(Tenant $tenant, int $totalRate, bool $pricesIncludeTax = fa
 {
     $half = intdiv($totalRate, 2);
 
-    $tenant->settings->update([
+    settingsOf($tenant)->update([
         'cgst_rate' => $half,
         'sgst_rate' => $totalRate - $half,
         'prices_include_tax' => $pricesIncludeTax,
@@ -121,7 +172,13 @@ function taxTenantAt(Tenant $tenant, int $totalRate, bool $pricesIncludeTax = fa
  */
 function dietValues(MenuItem $item): array
 {
-    return ($item->diets ?? collect())->map(fn (Diet $diet): string => $diet->value)->values()->all();
+    $values = [];
+
+    foreach ($item->diets ?? [] as $diet) {
+        $values[] = $diet->value;
+    }
+
+    return $values;
 }
 
 /**
@@ -131,9 +188,138 @@ function enterProductTeamPanel(): User
 {
     $user = User::factory()->admin()->create();
 
-    test()->actingAs($user);
+    signInAs($user);
     Filament::setCurrentPanel(FilamentPanel::Platform->value);
     Filament::bootCurrentPanel();
 
     return $user;
+}
+
+/**
+ * The component a Livewire test is driving, as the class it was mounted as.
+ *
+ * `Livewire::test()` is not generic over the class it is handed, so its
+ * instance() is a plain Component; this checks it and hands it back typed.
+ *
+ * @template TComponent of Component
+ *
+ * @param  Testable<Component>  $testable
+ * @param  class-string<TComponent>  $class
+ * @return TComponent
+ */
+function componentOf(Testable $testable, string $class): Component
+{
+    $component = $testable->instance();
+
+    return $component instanceof $class
+        ? $component
+        : throw new LogicException(sprintf('Expected a %s, the test is driving a %s.', $class, $component::class));
+}
+
+/**
+ * The Filament table a Livewire test's component renders.
+ *
+ * @param  Testable<Component>  $testable
+ */
+function tableOf(Testable $testable): Table
+{
+    $component = $testable->instance();
+
+    return $component instanceof HasTable
+        ? $component->getTable()
+        : throw new LogicException(sprintf('%s has no table.', $component::class));
+}
+
+/**
+ * The HTML of the modal a just-mounted action opened.
+ *
+ * A Filament modal comes back as a partial of its own and the component's
+ * html() holds none of it (`.ai/rules/filament.md`).
+ *
+ * @param  Testable<Component>  $testable
+ */
+function actionModalHtml(Testable $testable): string
+{
+    // Testable serves `effects` through __get() and has no __isset(), so
+    // neither a typed property read nor data_get() reaches it.
+    $effects = $testable->__get('effects');
+    $partials = is_array($effects) ? ($effects['partials'] ?? null) : null;
+
+    foreach (is_array($partials) ? $partials : [] as $key => $html) {
+        if (is_string($key) && str_starts_with($key, 'action-modals') && is_string($html)) {
+            return $html;
+        }
+    }
+
+    return '';
+}
+
+/**
+ * A panel this application registers, which is never missing.
+ */
+function panelOf(FilamentPanel $panel): Panel
+{
+    return Filament::getPanel($panel->value) ?? throw new LogicException(sprintf('No %s panel is registered.', $panel->value));
+}
+
+/**
+ * One of the built-in roles, as this application's Role model.
+ *
+ * Spatie's findByName() is typed to its own Role contract, which knows nothing
+ * of isBuiltIn() or of being a Model a resource can authorise.
+ */
+function roleNamed(Role|string $role): RoleModel
+{
+    return RoleModel::query()->where('name', $role instanceof Role ? $role->value : $role)->sole();
+}
+
+/**
+ * One language of a translated attribute, as the string the page should show.
+ *
+ * spatie/laravel-translatable types getTranslation() as mixed.
+ */
+function translationOf(Model $model, string $attribute, Locale $locale = Locale::English): string
+{
+    $translations = method_exists($model, 'getTranslations') ? $model->getTranslations($attribute) : [];
+    $value = is_array($translations) ? ($translations[$locale->value] ?? null) : null;
+
+    return is_string($value) ? $value : throw new LogicException(sprintf('%s has no %s %s.', $model::class, $locale->value, $attribute));
+}
+
+/**
+ * The pending command `$this->artisan()` returns while console output is mocked.
+ *
+ * Typed as PendingCommand|int because it returns the exit code when mocking
+ * is off; it is never off in this suite.
+ */
+function pendingArtisan(TestCase $test, string $command): PendingCommand
+{
+    $pending = $test->artisan($command);
+
+    return $pending instanceof PendingCommand ? $pending : throw new LogicException('Console output is not being mocked.');
+}
+
+/**
+ * Every row a Filament table holds, whichever kind of collection it came in.
+ *
+ * @param  Testable<Component>  $testable
+ * @return array<mixed>
+ */
+function tableRecords(Testable $testable): array
+{
+    $records = tableOf($testable)->getRecords();
+
+    return $records instanceof Enumerable ? $records->all() : $records->items();
+}
+
+/**
+ * A whole number out of a JSON response, which is typed mixed.
+ *
+ * @param  TestResponse<Response>  $response
+ */
+function jsonInteger(TestResponse $response, string $key): int
+{
+    $value = $response->json($key);
+
+    return is_int($value) ? $value : throw new LogicException(sprintf('The response has no integer %s.', $key));
 }

@@ -77,7 +77,7 @@ class PermissionsTable
                         ->mapWithKeys(fn (PermissionGroup $group): array => [$group->value => $group->label()])
                         ->all())
                     ->query(function (Builder $query, array $data): Builder {
-                        $group = PermissionGroup::tryFrom((string) ($data['value'] ?? ''));
+                        $group = is_string($data['value'] ?? null) ? PermissionGroup::tryFrom($data['value']) : null;
 
                         if (! $group instanceof PermissionGroup) {
                             return $query;

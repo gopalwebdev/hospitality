@@ -23,6 +23,8 @@ use App\Models\Tenant;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
+use Illuminate\Support\Enumerable;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -37,14 +39,19 @@ beforeEach(function (): void {
  * lookup here — matching the whole JSON document would only find a record whose
  * every language happened to agree.
  *
- * @param  class-string<Menu|MenuCategory|MenuItem>  $model
+ * @template TModel of Menu|MenuCategory|MenuItem
+ *
+ * @param  class-string<TModel>  $model
+ * @return TModel
  */
 function byEnglishName(string $model, string $name): Menu|MenuCategory|MenuItem
 {
-    return $model::query()
+    $found = $model::query()
         ->withoutGlobalScopes()
         ->where('name->'.Locale::English->value, $name)
         ->sole();
+
+    return $found instanceof $model ? $found : throw new LogicException(sprintf('No %s is named %s.', $model, $name));
 }
 
 /*
@@ -59,7 +66,7 @@ function byEnglishName(string $model, string $name): Menu|MenuCategory|MenuItem
 
 it('lets a tenant owner manage the menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $item = MenuItem::factory()->inCategory(MenuCategory::factory()->inMenu($menu)->create())->create();
 
     $owner = enterTenantPanel($tenant, RoleEnum::Owner);
@@ -75,7 +82,7 @@ it('lets a tenant owner manage the menu', function (): void {
 
 it('lets staff read the menu but not change it', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $item = MenuItem::factory()->inCategory(MenuCategory::factory()->inMenu($menu)->create())->create();
 
     $staff = enterTenantPanel($tenant, RoleEnum::Staff);
@@ -117,7 +124,7 @@ it('creates a menu against the tenant whose panel it is', function (): void {
 
     $menu = byEnglishName(Menu::class, 'Dinner');
 
-    expect($menu->tenant_id)->toBe($tenant->getKey())
+    expect($menu->tenant_id)->toBe($tenant->id)
         ->and($menu->is_active)->toBeTrue()
         ->and($menu->getTranslations('name'))->toBe([
             Locale::English->value => 'Dinner',
@@ -170,7 +177,7 @@ it('requires the fallback language on a menu', function (): void {
 it('refuses a menu name the tenant already uses', function (): void {
     $tenant = Tenant::factory()->create();
     Menu::factory()->create([
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
         'name' => [Locale::English->value => 'Dinner'],
     ]);
 
@@ -183,8 +190,8 @@ it('refuses a menu name the tenant already uses', function (): void {
 
 it('lists menus by name rather than in an order kept by hand', function (): void {
     $tenant = Tenant::factory()->create();
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey(), 'name' => [Locale::English->value => 'Dinner']]);
-    $breakfast = Menu::factory()->create(['tenant_id' => $tenant->getKey(), 'name' => [Locale::English->value => 'Breakfast']]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id, 'name' => [Locale::English->value => 'Dinner']]);
+    $breakfast = Menu::factory()->create(['tenant_id' => $tenant->id, 'name' => [Locale::English->value => 'Breakfast']]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
@@ -193,12 +200,12 @@ it('lists menus by name rather than in an order kept by hand', function (): void
     $page = Livewire::test(ListMenus::class)
         ->assertCanSeeTableRecords([$breakfast, $dinner], inOrder: true);
 
-    expect($page->instance()->getTable()->isReorderable())->toBeFalse();
+    expect(tableOf($page)->isReorderable())->toBeFalse();
 });
 
 it('takes a menu\'s sections and their items with it when it is deleted, and leaves its add-on groups', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $item = MenuItem::factory()->inCategory($category)->create();
     $group = MenuAddOnGroup::factory()->ofTenant($tenant)->create();
@@ -206,11 +213,11 @@ it('takes a menu\'s sections and their items with it when it is deleted, and lea
 
     $menu->delete();
 
-    expect(MenuCategory::query()->whereKey($category->getKey())->exists())->toBeFalse()
-        ->and(MenuItem::query()->whereKey($item->getKey())->exists())->toBeFalse()
-        ->and(MenuItemAddOnGroup::query()->whereKey($link->getKey())->exists())->toBeFalse()
+    expect(MenuCategory::query()->whereKey($category->id)->exists())->toBeFalse()
+        ->and(MenuItem::query()->whereKey($item->id)->exists())->toBeFalse()
+        ->and(MenuItemAddOnGroup::query()->whereKey($link->id)->exists())->toBeFalse()
         // A group is the tenant's, and may be offered on another menu's items.
-        ->and(MenuAddOnGroup::query()->whereKey($group->getKey())->exists())->toBeTrue();
+        ->and(MenuAddOnGroup::query()->whereKey($group->id)->exists())->toBeTrue();
 });
 
 /*
@@ -221,11 +228,11 @@ it('takes a menu\'s sections and their items with it when it is deleted, and lea
 
 it('creates a section on the menu it was filed under', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->callAction(TestAction::make('createCategory')->table(), [
             'name' => [Locale::English->value => 'Starters', Locale::Tamil->value => 'தொடக்கங்கள்'],
             'is_active' => true,
@@ -234,20 +241,20 @@ it('creates a section on the menu it was filed under', function (): void {
 
     $category = byEnglishName(MenuCategory::class, 'Starters');
 
-    expect($category->tenant_id)->toBe($tenant->getKey())
-        ->and($category->menu_id)->toBe($menu->getKey())
+    expect($category->tenant_id)->toBe($tenant->id)
+        ->and($category->menu_id)->toBe($menu->id)
         ->and($category->is_active)->toBeTrue()
         ->and($category->getTranslation('name', Locale::Tamil->value))->toBe('தொடக்கங்கள்');
 });
 
 it('refuses a section name the same menu already uses', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     MenuCategory::factory()->inMenu($menu)->create(['name' => [Locale::English->value => 'Starters']]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->callAction(TestAction::make('createCategory')->table(), [
             'name' => [Locale::English->value => 'Starters'],
             'is_active' => true,
@@ -257,8 +264,8 @@ it('refuses a section name the same menu already uses', function (): void {
 
 it('lets a lunch and a dinner menu each have their own Starters', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     MenuCategory::factory()->inMenu($lunch)->create(['name' => [Locale::English->value => 'Starters']]);
 
@@ -266,7 +273,7 @@ it('lets a lunch and a dinner menu each have their own Starters', function (): v
 
     // Uniqueness moved from the tenant to the menu when menus arrived, and
     // this is the case that motivated it.
-    Livewire::test(ArrangeMenu::class, ['record' => $dinner->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $dinner->id])
         ->callAction(TestAction::make('createCategory')->table(), [
             'name' => [Locale::English->value => 'Starters'],
             'is_active' => true,
@@ -281,15 +288,15 @@ it('lets a lunch and a dinner menu each have their own Starters', function (): v
 it('lets two tenants both have a section of the same name', function (): void {
     $other = Tenant::factory()->create();
     MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $other->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $other->id]))
         ->create(['name' => [Locale::English->value => 'Starters']]);
 
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->callAction(TestAction::make('createCategory')->table(), [
             'name' => [Locale::English->value => 'Starters'],
             'is_active' => true,
@@ -306,11 +313,11 @@ it('lets two tenants both have a section of the same name', function (): void {
 it('refuses a section on another tenant\'s menu, even around the form', function (): void {
     $mine = Tenant::factory()->create();
     $theirs = Tenant::factory()->create();
-    $theirMenu = Menu::factory()->create(['tenant_id' => $theirs->getKey()]);
+    $theirMenu = Menu::factory()->create(['tenant_id' => $theirs->id]);
 
     expect(fn () => MenuCategory::factory()->create([
-        'tenant_id' => $mine->getKey(),
-        'menu_id' => $theirMenu->getKey(),
+        'tenant_id' => $mine->id,
+        'menu_id' => $theirMenu->id,
     ]))->toThrow(LogicException::class, 'another tenant');
 });
 
@@ -323,27 +330,25 @@ it('reads a menu as one tree without grouping or ordering on a translated column
     // order, so the nesting survives drag mode, which a grouped table's never
     // did (Filament turns grouping off while reordering).
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $starters = MenuCategory::factory()->inMenu($menu)->create(['position' => 0]);
     $chicken = MenuCategory::factory()->under($starters)->create(['position' => 0]);
     $menuItem = MenuItem::factory()->inCategory($starters)->create(['position' => 0]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    $table = Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
-        ->assertOk()
-        ->instance()
-        ->getTable();
+    $table = tableOf(Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
+        ->assertOk());
 
     expect($table->getDefaultGroup())->toBeNull()
         // A section, then its subdivisions: the order a guest reads the menu
         // in. Nothing is featured and there are no combos, so neither of those
         // rows is drawn, and the section's item opens in a table of its own.
-        ->and(array_keys($table->getRecords()->all()))->toBe([
-            'category-'.$starters->getKey(),
-            'category-'.$chicken->getKey(),
+        ->and(array_keys($table->getRecords() instanceof Enumerable ? $table->getRecords()->all() : $table->getRecords()->items()))->toBe([
+            'category-'.$starters->id,
+            'category-'.$chicken->id,
         ])
-        ->and($menuItem->menu_category_id)->toBe($starters->getKey());
+        ->and($menuItem->menu_category_id)->toBe($starters->id);
 });
 
 /*
@@ -354,9 +359,9 @@ it('reads a menu as one tree without grouping or ordering on a translated column
 
 it('stores a typed price as an exact integer count of minor units', function (): void {
     $tenant = Tenant::factory()->create();
-    $tenant->settings->update(['currency' => Currency::IndianRupee]);
+    settingsOf($tenant)->update(['currency' => Currency::IndianRupee]);
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -364,7 +369,7 @@ it('stores a typed price as an exact integer count of minor units', function ():
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Paneer Tikka'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '249.50',
             'availability' => ItemAvailability::Available->value,
@@ -377,13 +382,13 @@ it('stores a typed price as an exact integer count of minor units', function ():
     expect($item->price)->toBe(24950)
         ->and($item->price)->toBeInt()
         ->and($item->formattedPrice())->toBe('₹249.50')
-        ->and($item->tenant_id)->toBe($tenant->getKey());
+        ->and($item->tenant_id)->toBe($tenant->id);
 });
 
 it('round-trips a price through the edit form without drift', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $item = MenuItem::factory()->inCategory($category)->create(['price' => 24950]);
 
@@ -392,7 +397,7 @@ it('round-trips a price through the edit form without drift', function (): void 
     Livewire::test(ListMenuItems::class)
         ->callAction(TestAction::make('edit')->table($item), [
             'name' => $item->getTranslations('name'),
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => dietValues($item),
             'price' => '249.50',
             'availability' => ItemAvailability::Available->value,
@@ -405,7 +410,7 @@ it('round-trips a price through the edit form without drift', function (): void 
 it('fills the edit form with every language, not just the current one', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $item = MenuItem::factory()->inCategory($category)->create([
         'name' => [Locale::English->value => 'Paneer Tikka', Locale::Tamil->value => 'பன்னீர் டிக்கா'],
@@ -425,7 +430,7 @@ it('fills the edit form with every language, not just the current one', function
 it('formats a price in rupees', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $item = MenuItem::factory()->inCategory($category)->create(['price' => 1250]);
 
@@ -434,7 +439,7 @@ it('formats a price in rupees', function (): void {
 
 it('offers no grouping control on the items page', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     MenuItem::factory()->inCategory(MenuCategory::factory()->inMenu($menu)->create())->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -443,7 +448,7 @@ it('offers no grouping control on the items page', function (): void {
     // reordering anyway, and a group header only breaks when its title changes
     // from the previous row — so two sections of the same name on different
     // menus fragmented into repeated headers. Filters replaced it.
-    $table = Livewire::test(ListMenuItems::class)->assertOk()->instance()->getTable();
+    $table = tableOf(Livewire::test(ListMenuItems::class)->assertOk());
 
     expect($table->getGroups())->toBe([])
         ->and($table->getDefaultGroup())->toBeNull();
@@ -462,9 +467,9 @@ it('offers no grouping control on the items page', function (): void {
 
 it('offers an item the add-on groups picked for it, in the order they were put in', function (): void {
     $tenant = Tenant::factory()->create();
-    $tenant->settings->update(['currency' => Currency::IndianRupee]);
+    settingsOf($tenant)->update(['currency' => Currency::IndianRupee]);
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $extras = MenuAddOnGroup::factory()->ofTenant($tenant)->create();
     $bread = MenuAddOnGroup::factory()->ofTenant($tenant)->choosing(required: true, max: 1)->create();
@@ -474,13 +479,13 @@ it('offers an item the add-on groups picked for it, in the order they were put i
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Paneer Butter Masala'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '289',
             'availability' => ItemAvailability::Available->value,
             'addOnGroupLinks' => [
-                ['menu_add_on_group_id' => $bread->getKey()],
-                ['menu_add_on_group_id' => $extras->getKey()],
+                ['menu_add_on_group_id' => $bread->id],
+                ['menu_add_on_group_id' => $extras->id],
             ],
         ])
         ->assertHasNoActionErrors();
@@ -488,14 +493,14 @@ it('offers an item the add-on groups picked for it, in the order they were put i
     $item = byEnglishName(MenuItem::class, 'Paneer Butter Masala');
 
     expect($item->addOnGroupLinks()->inMenuOrder()->pluck('menu_add_on_group_id')->all())
-        ->toBe([$bread->getKey(), $extras->getKey()])
-        ->and($item->addOnGroupLinks()->pluck('tenant_id')->unique()->all())->toBe([$tenant->getKey()]);
+        ->toBe([$bread->id, $extras->id])
+        ->and($item->addOnGroupLinks()->pluck('tenant_id')->unique()->all())->toBe([$tenant->id]);
 });
 
 it("saves an item's own cap on a group's picks, and leaves it blank to follow the group's own", function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $extras = MenuAddOnGroup::factory()->ofTenant($tenant)->choosing(required: false, max: 3)->create();
     $bread = MenuAddOnGroup::factory()->ofTenant($tenant)->choosing(required: true, max: 1)->create();
@@ -505,15 +510,15 @@ it("saves an item's own cap on a group's picks, and leaves it blank to follow th
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Chicken 65'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '210',
             'availability' => ItemAvailability::Available->value,
             'addOnGroupLinks' => [
                 // Capped tighter than the group's own three.
-                ['menu_add_on_group_id' => $extras->getKey(), 'max_picks' => 1],
+                ['menu_add_on_group_id' => $extras->id, 'max_picks' => 1],
                 // Left blank: follows the bread group's own maximum.
-                ['menu_add_on_group_id' => $bread->getKey(), 'max_picks' => ''],
+                ['menu_add_on_group_id' => $bread->id, 'max_picks' => ''],
             ],
         ])
         ->assertHasNoActionErrors();
@@ -521,13 +526,13 @@ it("saves an item's own cap on a group's picks, and leaves it blank to follow th
     $links = byEnglishName(MenuItem::class, 'Chicken 65')->addOnGroupLinks()->inMenuOrder()->get();
 
     expect($links->pluck('max_picks', 'menu_add_on_group_id')->all())
-        ->toBe([$extras->getKey() => 1, $bread->getKey() => null]);
+        ->toBe([$extras->id => 1, $bread->id => null]);
 });
 
 it("refuses an item's own cap out of range, or lower than how many options the group defaults to ticking", function (array $link, string $refusedField): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $bread = MenuAddOnGroup::factory()->ofTenant($tenant)->choosing(required: true, max: 3)->create();
     MenuAddOnOption::factory()->inGroup($bread)->asDefault()->count(2)->create();
@@ -537,11 +542,11 @@ it("refuses an item's own cap out of range, or lower than how many options the g
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Chicken 65'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '210',
             'availability' => ItemAvailability::Available->value,
-            'addOnGroupLinks' => [['menu_add_on_group_id' => $bread->getKey(), ...$link]],
+            'addOnGroupLinks' => [['menu_add_on_group_id' => $bread->id, ...$link]],
         ])
         ->assertHasActionErrors([$refusedField]);
 
@@ -554,7 +559,7 @@ it("refuses an item's own cap out of range, or lower than how many options the g
 it('refuses the same group twice on one item, and a group this tenant does not have', function (array $pick): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $spice = MenuAddOnGroup::factory()->ofTenant($tenant)->create();
     $theirs = MenuAddOnGroup::factory()->create();
@@ -564,12 +569,12 @@ it('refuses the same group twice on one item, and a group this tenant does not h
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Gobi Manchurian'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '210',
             'availability' => ItemAvailability::Available->value,
             'addOnGroupLinks' => array_map(
-                fn (string $group): array => ['menu_add_on_group_id' => ($group === 'mine' ? $spice : $theirs)->getKey()],
+                fn (mixed $group): array => ['menu_add_on_group_id' => ($group === 'mine' ? $spice : $theirs)->id],
                 $pick,
             ),
         ])
@@ -584,7 +589,7 @@ it('refuses the same group twice on one item, and a group this tenant does not h
 it('lets an item be saved with no add-on groups at all', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -594,7 +599,7 @@ it('lets an item be saved with no add-on groups at all', function (): void {
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Tandoori Roti'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '50',
             'availability' => ItemAvailability::Available->value,
@@ -607,15 +612,15 @@ it('lets an item be saved with no add-on groups at all', function (): void {
 it('takes an item\'s links with it when it is deleted, and leaves the groups for other items', function (): void {
     $tenant = Tenant::factory()->create();
     $item = MenuItem::factory()->inCategory(
-        MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create(),
+        MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create(),
     )->create();
     $group = MenuAddOnGroup::factory()->ofTenant($tenant)->create();
     $link = MenuItemAddOnGroup::factory()->linking($item, $group)->create();
 
     $item->delete();
 
-    expect(MenuItemAddOnGroup::query()->whereKey($link->getKey())->exists())->toBeFalse()
-        ->and(MenuAddOnGroup::query()->whereKey($group->getKey())->exists())->toBeTrue();
+    expect(MenuItemAddOnGroup::query()->whereKey($link->id)->exists())->toBeFalse()
+        ->and(MenuAddOnGroup::query()->whereKey($group->id)->exists())->toBeTrue();
 });
 
 /*
@@ -629,11 +634,11 @@ it('shows only this tenant\'s items', function (): void {
     $theirs = Tenant::factory()->create();
 
     $myItem = MenuItem::factory()->inCategory(
-        MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $mine->getKey()]))->create(),
+        MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $mine->id]))->create(),
     )->create();
 
     $theirItem = MenuItem::factory()->inCategory(
-        MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $theirs->getKey()]))->create(),
+        MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $theirs->id]))->create(),
     )->create();
 
     enterTenantPanel($mine, RoleEnum::Owner);
@@ -647,8 +652,8 @@ it('shows only this tenant\'s menus', function (): void {
     $mine = Tenant::factory()->create();
     $theirs = Tenant::factory()->create();
 
-    $myMenu = Menu::factory()->create(['tenant_id' => $mine->getKey()]);
-    $theirMenu = Menu::factory()->create(['tenant_id' => $theirs->getKey()]);
+    $myMenu = Menu::factory()->create(['tenant_id' => $mine->id]);
+    $theirMenu = Menu::factory()->create(['tenant_id' => $theirs->id]);
 
     enterTenantPanel($mine, RoleEnum::Owner);
 
@@ -661,9 +666,9 @@ it('refuses to file an item under another tenant\'s section', function (): void 
     $mine = Tenant::factory()->create();
     $theirs = Tenant::factory()->create();
 
-    MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $mine->getKey()]))->create();
+    MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $mine->id]))->create();
     $theirCategory = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $theirs->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $theirs->id]))
         ->create();
 
     enterTenantPanel($mine, RoleEnum::Owner);
@@ -674,7 +679,7 @@ it('refuses to file an item under another tenant\'s section', function (): void 
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Smuggled'],
-            'menu_category_id' => $theirCategory->getKey(),
+            'menu_category_id' => $theirCategory->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '100',
             'availability' => ItemAvailability::Available->value,
@@ -690,27 +695,27 @@ it('refuses an item in another tenant\'s section, even around the form', functio
     $mine = Tenant::factory()->create();
     $theirs = Tenant::factory()->create();
     $theirCategory = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $theirs->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $theirs->id]))
         ->create();
 
     // MenuItemObserver is the guarantee behind the tenant scope: code that goes
     // around the form still cannot store an item pointing across tenants.
     expect(fn () => MenuItem::factory()->create([
-        'tenant_id' => $mine->getKey(),
-        'menu_category_id' => $theirCategory->getKey(),
+        'tenant_id' => $mine->id,
+        'menu_category_id' => $theirCategory->id,
     ]))->toThrow(LogicException::class, 'another tenant');
 });
 
 it('takes a section\'s items with it when it is deleted', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $item = MenuItem::factory()->inCategory($category)->create();
 
     $category->delete();
 
-    expect(MenuItem::query()->whereKey($item->getKey())->exists())->toBeFalse();
+    expect(MenuItem::query()->whereKey($item->id)->exists())->toBeFalse();
 });
 
 /*
@@ -722,8 +727,8 @@ it('takes a section\'s items with it when it is deleted', function (): void {
 it('counts an item orderable only when it, its section and its menu are showing', function (): void {
     $tenant = Tenant::factory()->create();
 
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $hiddenMenu = Menu::factory()->hidden()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $hiddenMenu = Menu::factory()->hidden()->create(['tenant_id' => $tenant->id]);
 
     $showing = MenuCategory::factory()->inMenu($menu)->create();
     $hidden = MenuCategory::factory()->inMenu($menu)->hidden()->create();
@@ -755,7 +760,7 @@ it('counts an item orderable only when it, its section and its menu are showing'
 
 it('features an item from its own form', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $menuItem = MenuItem::factory()->inCategory($category)->create();
 
@@ -765,7 +770,7 @@ it('features an item from its own form', function (): void {
     // items on the menu page is the other, and both write this one flag.
     Livewire::test(ListMenuItems::class)
         ->callAction(TestAction::make('edit')->table($menuItem), [
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'name' => $menuItem->getTranslations('name'),
             'diets' => dietValues($menuItem),
             'price' => '100',
@@ -782,7 +787,7 @@ it('features an item from its own form', function (): void {
 
 it('takes an item out of the featured row without taking it off the menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $menuItem = MenuItem::factory()->inCategory($category)->create(['is_featured' => true]);
 
@@ -790,7 +795,7 @@ it('takes an item out of the featured row without taking it off the menu', funct
 
     Livewire::test(ListMenuItems::class)
         ->callAction(TestAction::make('edit')->table($menuItem), [
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'name' => $menuItem->getTranslations('name'),
             'diets' => dietValues($menuItem),
             'price' => '100',
@@ -803,13 +808,13 @@ it('takes an item out of the featured row without taking it off the menu', funct
     // else: it stays on the menu under its own section.
     expect($menuItem->refresh()->is_featured)->toBeFalse()
         ->and($menuItem->availability)->toBe(ItemAvailability::Available)
-        ->and($menuItem->menu_category_id)->toBe($category->getKey());
+        ->and($menuItem->menu_category_id)->toBe($category->id);
 });
 
 it('offers only this menu\'s unfeatured items to feature from the menu page', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $otherMenu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $otherMenu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $featured = MenuItem::factory()->inCategory($category)->create(['is_featured' => true]);
@@ -822,8 +827,8 @@ it('offers only this menu\'s unfeatured items to feature from the menu page', fu
     // and an item already led with is not offered a second time.
     Livewire::test(FeaturedItemsRelationManager::class, ['ownerRecord' => $menu, 'pageClass' => ArrangeMenu::class])
         ->mountAction(TestAction::make('featureItems')->table())
-        ->assertSchemaComponentExists('items', checkComponentUsing: function ($component) use ($plain): bool {
-            expect(array_keys($component->getOptions()))->toBe([$plain->getKey()]);
+        ->assertSchemaComponentExists('items', checkComponentUsing: function (Select $component) use ($plain): bool {
+            expect(array_keys($component->getOptions()))->toBe([$plain->id]);
 
             return true;
         });
@@ -833,8 +838,8 @@ it('offers only this menu\'s unfeatured items to feature from the menu page', fu
 
 it('shows only the featured items of this menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $otherMenu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $otherMenu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $featured = MenuItem::factory()
         ->inCategory(MenuCategory::factory()->inMenu($menu)->create())
@@ -866,7 +871,7 @@ it('shows only the featured items of this menu', function (): void {
 it('stores a struck-through price beside the one being charged', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -874,7 +879,7 @@ it('stores a struck-through price beside the one being charged', function (): vo
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Paneer Tikka'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '299',
             'original_price' => '360',
@@ -894,7 +899,7 @@ it('stores a struck-through price beside the one being charged', function (): vo
 it('refuses a struck-through price that is not above what is charged', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -902,7 +907,7 @@ it('refuses a struck-through price that is not above what is charged', function 
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Paneer Tikka'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '299',
             'original_price' => '250',
@@ -914,7 +919,7 @@ it('refuses a struck-through price that is not above what is charged', function 
 it('keeps the most of an item one order may hold, blank for no limit', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -922,7 +927,7 @@ it('keeps the most of an item one order may hold, blank for no limit', function 
     $create = fn (string $maximum): Testable => Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Idli'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '60',
             'availability' => ItemAvailability::Available->value,
@@ -964,7 +969,7 @@ it('falls back to the tenant GST rate on an item, and overrides it when told', f
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 500);
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     $standard = MenuItem::factory()->inCategory($category)->create();
@@ -978,7 +983,7 @@ it('falls back to the tenant GST rate on an item, and overrides it when told', f
 it('accepts a rate no fixed list of GST slabs would have held', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -989,7 +994,7 @@ it('accepts a rate no fixed list of GST slabs would have held', function (): voi
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Cola'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value],
             'price' => '60',
             'availability' => ItemAvailability::Available->value,
@@ -1004,7 +1009,7 @@ it('accepts a rate no fixed list of GST slabs would have held', function (): voi
 it('taxes an option at the rate of the item it is added to', function (): void {
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 500);
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $menuItem = MenuItem::factory()
         ->inCategory(MenuCategory::factory()->inMenu($menu)->create())
         ->taxedAt(1200)
@@ -1019,9 +1024,9 @@ it('taxes an option at the rate of the item it is added to', function (): void {
     $priced = app(PriceBasket::class)($tenant, $menu, [[
         'key' => 'tikka',
         'type' => PriceBasket::ITEM,
-        'id' => $menuItem->getKey(),
+        'id' => $menuItem->id,
         'quantity' => 1,
-        'choices' => [['optionId' => $cheese->getKey(), 'quantity' => 1]],
+        'choices' => [['optionId' => $cheese->id, 'quantity' => 1]],
     ]]);
 
     expect($priced['tax'])->toBe(1200 + 600);
@@ -1040,7 +1045,7 @@ it('taxes an option at the rate of the item it is added to', function (): void {
 it('saves goods without a diet mark', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -1048,7 +1053,7 @@ it('saves goods without a diet mark', function (): void {
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Extra Pillow'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'kind' => MenuItemKind::Goods->value,
             'price' => '0',
             'availability' => ItemAvailability::Available->value,
@@ -1066,7 +1071,7 @@ it('saves goods without a diet mark', function (): void {
 it('asks for a diet mark on a consumable', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -1074,7 +1079,7 @@ it('asks for a diet mark on a consumable', function (): void {
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Water Bottle'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'kind' => MenuItemKind::Consumable->value,
             'diets' => null,
             'price' => '40',
@@ -1088,7 +1093,7 @@ it('asks for a diet mark on a consumable', function (): void {
 it('keeps every diet mark an item carries, and reads the strictest of them', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -1098,7 +1103,7 @@ it('keeps every diet mark an item carries, and reads the strictest of them', fun
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Idli Plate'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value, Diet::Vegan->value],
             'price' => '80',
             'availability' => ItemAvailability::Available->value,
@@ -1107,7 +1112,7 @@ it('keeps every diet mark an item carries, and reads the strictest of them', fun
 
     $idli = byEnglishName(MenuItem::class, 'Idli Plate');
 
-    expect($idli->diets->all())->toBe([Diet::Vegetarian, Diet::Vegan])
+    expect($idli->diets?->all())->toBe([Diet::Vegetarian, Diet::Vegan])
         // One mark reaches the guest menu: the strictest, which already says
         // the item is vegetarian too.
         ->and($idli->dietMark())->toBe(Diet::Vegan);
@@ -1116,7 +1121,7 @@ it('keeps every diet mark an item carries, and reads the strictest of them', fun
 it('refuses two diet marks that contradict each other', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -1125,7 +1130,7 @@ it('refuses two diet marks that contradict each other', function (): void {
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Confused Curry'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::Vegetarian->value, Diet::NonVegetarian->value],
             'price' => '80',
             'availability' => ItemAvailability::Available->value,
@@ -1138,7 +1143,7 @@ it('refuses two diet marks that contradict each other', function (): void {
 it('refuses contradictory marks written around the form, and an item carrying none', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     // The form is not the only way in, so MenuItemObserver says it too.
@@ -1151,7 +1156,7 @@ it('refuses contradictory marks written around the form, and an item carrying no
 it('drops the diet mark of an item whose kind stops requiring one', function (): void {
     $tenant = Tenant::factory()->create();
     $category = MenuCategory::factory()
-        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
     $menuItem = MenuItem::factory()->inCategory($category)->create(['diets' => [Diet::Vegetarian]]);
 
@@ -1159,7 +1164,7 @@ it('drops the diet mark of an item whose kind stops requiring one', function ():
 
     Livewire::test(ListMenuItems::class)
         ->callAction(TestAction::make('edit')->table($menuItem), [
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'name' => $menuItem->getTranslations('name'),
             'kind' => MenuItemKind::Service->value,
             'price' => '0',
@@ -1208,7 +1213,7 @@ it('refuses goods or a service carrying a diet mark', function (MenuItemKind $ki
 
 it('refiles an item into a sub-category from the items page', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $chicken = MenuCategory::factory()->under($category)->create();
     $menuItem = MenuItem::factory()->inCategory($category)->create();
@@ -1220,7 +1225,7 @@ it('refiles an item into a sub-category from the items page', function (): void 
     // same rules.
     Livewire::test(ListMenuItems::class)
         ->callAction(TestAction::make('edit')->table($menuItem), [
-            'menu_category_id' => $chicken->getKey(),
+            'menu_category_id' => $chicken->id,
             'name' => $menuItem->getTranslations('name'),
             'diets' => dietValues($menuItem),
             'price' => '100',
@@ -1228,12 +1233,12 @@ it('refiles an item into a sub-category from the items page', function (): void 
         ])
         ->assertHasNoActionErrors();
 
-    expect($menuItem->refresh()->menu_category_id)->toBe($chicken->getKey());
+    expect($menuItem->refresh()->menu_category_id)->toBe($chicken->id);
 });
 
 it('lifts an item back out of a sub-category to the category itself', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $chicken = MenuCategory::factory()->under($category)->create();
     $menuItem = MenuItem::factory()->inCategory($chicken)->create();
@@ -1244,7 +1249,7 @@ it('lifts an item back out of a sub-category to the category itself', function (
     // second field to clear.
     Livewire::test(ListMenuItems::class)
         ->callAction(TestAction::make('edit')->table($menuItem), [
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'name' => $menuItem->getTranslations('name'),
             'diets' => dietValues($menuItem),
             'price' => '100',
@@ -1252,13 +1257,13 @@ it('lifts an item back out of a sub-category to the category itself', function (
         ])
         ->assertHasNoActionErrors();
 
-    expect($menuItem->refresh()->menu_category_id)->toBe($category->getKey());
+    expect($menuItem->refresh()->menu_category_id)->toBe($category->id);
 });
 
 it('unfeatures an item carried to another menu, and keeps one that stays', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $from = MenuCategory::factory()->inMenu($lunch)->create();
     $sibling = MenuCategory::factory()->inMenu($lunch)->create();
@@ -1271,7 +1276,7 @@ it('unfeatures an item carried to another menu, and keeps one that stays', funct
 
     Livewire::test(ListMenuItems::class)
         ->callAction(TestAction::make('edit')->table($leaving), [
-            'menu_category_id' => $elsewhere->getKey(),
+            'menu_category_id' => $elsewhere->id,
             'name' => $leaving->getTranslations('name'),
             'diets' => dietValues($leaving),
             'price' => '100',
@@ -1280,7 +1285,7 @@ it('unfeatures an item carried to another menu, and keeps one that stays', funct
         ])
         ->assertHasNoActionErrors()
         ->callAction(TestAction::make('edit')->table($staying), [
-            'menu_category_id' => $sibling->getKey(),
+            'menu_category_id' => $sibling->id,
             'name' => $staying->getTranslations('name'),
             'diets' => dietValues($staying),
             'price' => '100',
@@ -1300,7 +1305,7 @@ it('unfeatures an item carried to another menu, and keeps one that stays', funct
 
 it('refuses to refile an item under a name the target category already has', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $from = MenuCategory::factory()->inMenu($menu)->create();
     $to = MenuCategory::factory()->inMenu($menu)->create();
 
@@ -1314,7 +1319,7 @@ it('refuses to refile an item under a name the target category already has', fun
     // going — the only place a duplicate is caught.
     Livewire::test(ListMenuItems::class)
         ->callAction(TestAction::make('edit')->table($moving), [
-            'menu_category_id' => $to->getKey(),
+            'menu_category_id' => $to->id,
             'name' => $moving->getTranslations('name'),
             'diets' => dietValues($moving),
             'price' => '100',
@@ -1322,12 +1327,12 @@ it('refuses to refile an item under a name the target category already has', fun
         ])
         ->assertHasActionErrors(['name.'.Locale::English->value]);
 
-    expect($moving->refresh()->menu_category_id)->toBe($from->getKey());
+    expect($moving->refresh()->menu_category_id)->toBe($from->id);
 });
 
 it('rearranges the featured row by dragging it', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     $first = MenuItem::factory()->inCategory($category)->create(['is_featured' => true, 'featured_position' => 1, 'position' => 1]);
@@ -1336,7 +1341,7 @@ it('rearranges the featured row by dragging it', function (): void {
     // Featured on another of this tenant's menus. Its id arriving in the drag
     // must not move it: the featured items table is one menu's.
     $elsewhere = MenuItem::factory()
-        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create())
+        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create())
         ->create(['is_featured' => true, 'featured_position' => 7]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -1347,7 +1352,7 @@ it('rearranges the featured row by dragging it', function (): void {
     // table hangs off a HasManyThrough, whose join Filament's own reorder
     // cannot update, so this calls its override for real.
     Livewire::test(FeaturedItemsRelationManager::class, ['ownerRecord' => $menu, 'pageClass' => ArrangeMenu::class])
-        ->call('reorderTable', [$second->getKey(), $elsewhere->getKey(), $first->getKey()]);
+        ->call('reorderTable', [$second->id, $elsewhere->id, $first->id]);
 
     expect($second->refresh()->featured_position)->toBeLessThan($first->refresh()->featured_position)
         // Dragging the featured items must not disturb where either item sits
@@ -1358,7 +1363,7 @@ it('rearranges the featured row by dragging it', function (): void {
 
 it('keeps rearranging the featured row away from someone who may only read the menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     $first = MenuItem::factory()->inCategory($category)->create(['is_featured' => true, 'featured_position' => 1]);
@@ -1367,7 +1372,7 @@ it('keeps rearranging the featured row away from someone who may only read the m
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     Livewire::test(FeaturedItemsRelationManager::class, ['ownerRecord' => $menu, 'pageClass' => ArrangeMenu::class])
-        ->call('reorderTable', [$second->getKey(), $first->getKey()]);
+        ->call('reorderTable', [$second->id, $first->id]);
 
     expect($first->refresh()->featured_position)->toBe(1)
         ->and($second->refresh()->featured_position)->toBe(2);

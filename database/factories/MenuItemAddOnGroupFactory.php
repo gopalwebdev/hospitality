@@ -22,12 +22,12 @@ class MenuItemAddOnGroupFactory extends Factory
         // MenuItemAddOnGroupObserver.
         return [
             'menu_item_id' => MenuItem::factory(),
-            'tenant_id' => fn (array $attributes): int => (int) MenuItem::query()
+            'tenant_id' => fn (array $attributes): int => MenuItem::query()
                 ->whereKey($attributes['menu_item_id'])
-                ->value('tenant_id'),
+                ->firstOrFail(['tenant_id'])->tenant_id,
             'menu_add_on_group_id' => fn (array $attributes): int => MenuAddOnGroup::factory()
                 ->create(['tenant_id' => $attributes['tenant_id']])
-                ->getKey(),
+                ->id,
             'position' => fake()->numberBetween(0, 10),
         ];
     }

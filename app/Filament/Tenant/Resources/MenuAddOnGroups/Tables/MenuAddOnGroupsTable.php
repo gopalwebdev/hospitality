@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Resources\MenuAddOnGroups\Tables;
 
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\TranslatedFields;
 use App\Filament\Tenant\Resources\MenuAddOnGroups\Schemas\MenuAddOnGroupForm;
 use App\Filament\Tenant\Resources\Menus\Schemas\MenuSubCategoryForm;
@@ -65,7 +66,7 @@ class MenuAddOnGroupsTable
                     ->tooltip(__('panel.arrangement.edit'))
                     // The group beside its table of options.
                     ->modalWidth(Width::SevenExtraLarge)
-                    ->mutateRecordDataUsing(fn (array $data, MenuAddOnGroup $record): array => MenuAddOnGroupForm::fillTranslations($data, $record)),
+                    ->mutateRecordDataUsing(fn (array $data, MenuAddOnGroup $record): array => MenuAddOnGroupForm::fillTranslations(FormData::fields($data), $record)),
 
                 DeleteAction::make()
                     ->iconButton()
@@ -113,7 +114,7 @@ class MenuAddOnGroupsTable
             ->schema(fn (MenuAddOnGroup $record): array => [
                 Select::make('items')
                     ->label(__('panel.add_on_groups.items'))
-                    ->options(fn (): array => self::unlinkedItemOptions($record->getKey()))
+                    ->options(fn (): array => self::unlinkedItemOptions($record->id))
                     ->multiple()
                     ->searchable()
                     ->required(),
@@ -123,19 +124,25 @@ class MenuAddOnGroupsTable
                 // whatever ids the request carried.
                 $itemIds = MenuItem::query()
                     ->where('tenant_id', $record->tenant_id)
-                    ->whereKey(array_map(intval(...), (array) $data['items']))
-                    ->whereDoesntHave('addOnGroupLinks', fn (Builder $links): Builder => $links->where('menu_add_on_group_id', $record->getKey()))
-                    ->pluck('id');
+                    ->whereKey(FormData::integers($data, 'items'))
+                    ->whereDoesntHave('addOnGroupLinks', fn (Builder $links): Builder => $links->where('menu_add_on_group_id', $record->id))
+                    ->get(['id'])
+                    ->map(fn (MenuItem $item): int => $item->id);
 
-                $lastPositions = MenuItemAddOnGroup::query()
+                $lastPositions = [];
+
+                foreach (MenuItemAddOnGroup::query()
                     ->whereIn('menu_item_id', $itemIds)
                     ->groupBy('menu_item_id')
                     ->selectRaw('menu_item_id, max(position) as last_position')
-                    ->pluck('last_position', 'menu_item_id');
+                    ->get() as $row) {
+                    $last = $row->getAttribute('last_position');
+                    $lastPositions[$row->menu_item_id] = is_numeric($last) ? (int) $last : null;
+                }
 
                 foreach ($itemIds as $itemId) {
                     $record->itemLinks()
-                        ->make(['position' => $lastPositions->has($itemId) ? ((int) $lastPositions->get($itemId)) + 1 : 0])
+                        ->make(['position' => isset($lastPositions[$itemId]) ? $lastPositions[$itemId] + 1 : 0])
                         ->forceFill(['menu_item_id' => $itemId, 'tenant_id' => $record->tenant_id])
                         ->save();
                 }
@@ -177,7 +184,7 @@ class MenuAddOnGroupsTable
 
             foreach ($categories as $categoryId => $label) {
                 foreach ($items->get($categoryId, []) as $item) {
-                    $options[$label][$item->getKey()] = $item->name;
+                    $options[$label][$item->id] = $item->name;
                 }
             }
 
@@ -192,6 +199,6 @@ class MenuAddOnGroupsTable
     {
         $tenant = Filament::getTenant();
 
-        return $tenant instanceof Tenant ? $tenant->getKey() : null;
+        return $tenant instanceof Tenant ? $tenant->id : null;
     }
 }

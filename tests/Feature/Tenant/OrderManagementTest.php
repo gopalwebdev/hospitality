@@ -19,7 +19,6 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
-use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -37,18 +36,6 @@ beforeEach(function (): void {
 */
 
 /**
- * The HTML of the modal a just-mounted action opened.
- *
- * A Filament modal comes back as a partial of its own and the component's
- * html() holds none of it (`.ai/rules/filament.md`).
- */
-function mountedModalHtml(Testable $page): string
-{
-    return (string) collect($page->effects['partials'] ?? [])
-        ->first(fn (mixed $partial, string $key): bool => str_starts_with($key, 'action-modals'));
-}
-
-/**
  * A counted item on a fresh menu of the tenant given.
  *
  * @param  array<string, mixed>  $attributes
@@ -56,7 +43,7 @@ function mountedModalHtml(Testable $page): string
 function orderableItemFor(Tenant $tenant, int $stock, array $attributes = []): MenuItem
 {
     return MenuItem::factory()
-        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create())
+        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create())
         ->stocked($stock)
         ->create($attributes);
 }
@@ -71,7 +58,7 @@ function placedOrderOf(MenuItem $item, int $quantity): Order
     return app(PlaceOrder::class)(
         Tenant::query()->findOrFail($item->tenant_id),
         Menu::query()->withoutGlobalScopes()->findOrFail($category->menu_id),
-        [['key' => 'item-'.$item->getKey(), 'type' => PriceBasket::ITEM, 'id' => $item->getKey(), 'quantity' => $quantity, 'choices' => []]],
+        [['key' => 'item-'.$item->id, 'type' => PriceBasket::ITEM, 'id' => $item->id, 'quantity' => $quantity, 'choices' => []]],
         locationLabel: 'Room 204',
     );
 }
@@ -108,7 +95,7 @@ it('opens an order with what was ordered and what it came to, under the name it 
 
     // Two at ₹249.00 is ₹498.00, and 5% GST on top is ₹522.90. Read in a
     // modal over the list: there is no order page (OrdersTable::viewAction()).
-    $html = mountedModalHtml(
+    $html = actionModalHtml(
         Livewire::test(ListOrders::class)->mountAction(TestAction::make('view')->table($order)),
     );
 
@@ -147,7 +134,7 @@ it('reads an order in a modal with its payments loaded, not lazily while it rend
     // modal has to load them as it mounts (OrderResource::loadForView()).
     // Rendering the infolist without that lazy-loads under strict mode, which
     // throws — so simply opening the modal is the assertion.
-    $html = mountedModalHtml(
+    $html = actionModalHtml(
         Livewire::test(ListOrders::class)->mountAction(TestAction::make('view')->table($order)),
     );
 
@@ -157,7 +144,7 @@ it('reads an order in a modal with its payments loaded, not lazily while it rend
 it('offers no cancel on an order already cancelled', function (): void {
     $tenant = Tenant::factory()->create();
     $cancelled = Order::factory()
-        ->onMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->onMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->cancelled()
         ->create();
 
@@ -175,7 +162,7 @@ it('keeps orders from an account that may not see them', function (): void {
 
 it('lists orders in the same number of queries however many there are', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $addOrder = function () use ($menu): void {
         OrderLine::factory()->count(2)->inOrder(Order::factory()->onMenu($menu)->create())->create();
@@ -216,23 +203,23 @@ it('lists orders in the same number of queries however many there are', function
 it('reads an order as a receipt, with the money down the right', function (): void {
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 1800);
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $item = MenuItem::factory()
         ->inCategory(MenuCategory::factory()->inMenu($menu)->create())
         ->stocked(10)
         ->create(['name' => ['en' => 'Masala Dosa'], 'price' => 12000]);
 
     $order = app(PlaceOrder::class)($tenant, $menu, [[
-        'key' => 'item:'.$item->getKey(),
+        'key' => 'item:'.$item->id,
         'type' => PriceBasket::ITEM,
-        'id' => $item->getKey(),
+        'id' => $item->id,
         'quantity' => 2,
         'choices' => [],
     ]]);
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $html = mountedModalHtml(
+    $html = actionModalHtml(
         Livewire::test(ListOrders::class)->mountAction(TestAction::make('view')->table($order)),
     );
 
@@ -253,16 +240,16 @@ it('reads an order as a receipt, with the money down the right', function (): vo
 it('names an order by the tenant\'s own count, not by its row id', function (): void {
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 0);
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $item = MenuItem::factory()
         ->inCategory(MenuCategory::factory()->inMenu($menu)->create())
         ->stocked(10)
         ->create(['price' => 10000]);
 
     $order = app(PlaceOrder::class)($tenant, $menu, [[
-        'key' => 'item:'.$item->getKey(),
+        'key' => 'item:'.$item->id,
         'type' => PriceBasket::ITEM,
-        'id' => $item->getKey(),
+        'id' => $item->id,
         'quantity' => 1,
         'choices' => [],
     ]]);
@@ -294,8 +281,8 @@ it('opens showing today, and shows everything once the period is cleared', funct
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 0);
 
-    $today = Order::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $lastWeek = Order::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $today = Order::factory()->create(['tenant_id' => $tenant->id]);
+    $lastWeek = Order::factory()->create(['tenant_id' => $tenant->id]);
     $lastWeek->forceFill(['created_at' => Date::now()->subWeek()])->save();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -318,20 +305,20 @@ it('filters by a range of days, by status and by place', function (): void {
     $pool = Location::factory()->ofTenant($tenant)->area()->create(['name' => 'Poolside']);
 
     $inRoom = Order::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'location_id' => $room->getKey(),
+        'tenant_id' => $tenant->id,
+        'location_id' => $room->id,
         'status' => OrderStatus::Ready,
     ]);
 
     $atPool = Order::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'location_id' => $pool->getKey(),
+        'tenant_id' => $tenant->id,
+        'location_id' => $pool->id,
         'status' => OrderStatus::Placed,
     ]);
 
     $older = Order::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'location_id' => $room->getKey(),
+        'tenant_id' => $tenant->id,
+        'location_id' => $room->id,
         'status' => OrderStatus::Ready,
     ]);
     $older->forceFill(['created_at' => Date::now()->subDays(3)])->save();
@@ -344,7 +331,7 @@ it('filters by a range of days, by status and by place', function (): void {
         ->set('tableFilters.placed_between.period', OrderPeriod::LastSevenDays->value)
         ->assertCanSeeTableRecords([$inRoom, $atPool, $older])
         // Where: several places at once, so the key is `values`.
-        ->set('tableFilters.location_id.values', [(string) $room->getKey()])
+        ->set('tableFilters.location_id.values', [(string) $room->id])
         ->assertCanSeeTableRecords([$inRoom, $older])
         ->assertCanNotSeeTableRecords([$atPool])
         // What state: several at once too.
@@ -356,12 +343,12 @@ it('reads a period as itself, and two dates only when asked to', function (): vo
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 0);
 
-    $today = Order::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $today = Order::factory()->create(['tenant_id' => $tenant->id]);
 
-    $yesterday = Order::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $yesterday = Order::factory()->create(['tenant_id' => $tenant->id]);
     $yesterday->forceFill(['created_at' => Date::now()->subDay()])->save();
 
-    $longAgo = Order::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $longAgo = Order::factory()->create(['tenant_id' => $tenant->id]);
     $longAgo->forceFill(['created_at' => Date::now()->subMonths(2)])->save();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -392,13 +379,13 @@ it('covers seven days including today, and the month so far', function (): void 
 
     [$from, $until] = OrderPeriod::LastSevenDays->range();
 
-    expect($from->toDateString())->toBe('2026-09-23')
-        ->and($until->toDateString())->toBe('2026-09-29');
+    expect($from?->toDateString())->toBe('2026-09-23')
+        ->and($until?->toDateString())->toBe('2026-09-29');
 
     [$from, $until] = OrderPeriod::ThisMonth->range();
 
-    expect($from->toDateString())->toBe('2026-09-01')
-        ->and($until->toDateString())->toBe('2026-09-29');
+    expect($from?->toDateString())->toBe('2026-09-01')
+        ->and($until?->toDateString())->toBe('2026-09-29');
 
     expect(OrderPeriod::Custom->range())->toBe([null, null]);
 

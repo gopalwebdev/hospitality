@@ -23,7 +23,7 @@ class MenuCategoryObserver
         }
 
         throw_if(
-            (int) $category->parent_id === (int) $category->getKey(),
+            (int) $category->parent_id === (int) $category->id,
             LogicException::class,
             'A category cannot be its own parent.',
         );

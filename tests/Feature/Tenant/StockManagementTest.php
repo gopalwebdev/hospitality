@@ -46,7 +46,7 @@ beforeEach(function (): void {
 function countedItemFor(Tenant $tenant, ?int $count): MenuItem
 {
     $factory = MenuItem::factory()->inCategory(
-        MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create(),
+        MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create(),
     );
 
     return ($count === null ? $factory : $factory->stocked($count))->create();
@@ -59,24 +59,24 @@ function countedItemFor(Tenant $tenant, ?int $count): MenuItem
  */
 function stockHistoryOf(MenuItem|MenuAddOnOption $row): array
 {
-    return StockMovement::query()
+    return array_values(StockMovement::query()
         ->where($row instanceof MenuItem ? 'menu_item_id' : 'menu_add_on_option_id', $row->getKey())
         ->orderBy('id')
         ->get()
         ->map(fn (StockMovement $movement): array => [$movement->reason, $movement->quantity_change, $movement->quantity_after])
-        ->all();
+        ->all());
 }
 
 it('starts counting an item from its form, and begins its history with that count', function (): void {
     $tenant = Tenant::factory()->create();
-    $category = MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create();
+    $category = MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create();
 
     $owner = enterTenantPanel($tenant, RoleEnum::Owner);
 
     Livewire::test(ListMenuItems::class)
         ->callAction('create', [
             'name' => [Locale::English->value => 'Mutton Dum Biryani'],
-            'menu_category_id' => $category->getKey(),
+            'menu_category_id' => $category->id,
             'diets' => [Diet::NonVegetarian->value],
             'price' => '460',
             'availability' => ItemAvailability::Available->value,
@@ -88,7 +88,7 @@ it('starts counting an item from its form, and begins its history with that coun
 
     expect($biryani->stock_quantity)->toBe(12)
         ->and(stockHistoryOf($biryani))->toBe([[StockMovementReason::Count, 12, 12]])
-        ->and(StockMovement::query()->sole()->user_id)->toBe($owner->getKey());
+        ->and(StockMovement::query()->sole()->user_id)->toBe($owner->id);
 });
 
 it('never writes back a count the edit form did not change, and sets one it did', function (): void {
@@ -101,7 +101,7 @@ it('never writes back a count the edit form did not change, and sets one it did'
         ->mountAction(TestAction::make('edit')->table($item));
 
     // A guest orders three while the form is open.
-    app(ApplyStockChanges::class)([StockChange::take(MenuItem::class, $item->getKey(), 3)], StockMovementReason::OrderPlaced);
+    app(ApplyStockChanges::class)([StockChange::take(MenuItem::class, $item->id, 3)], StockMovementReason::OrderPlaced);
 
     $page->setActionData(['price' => '199'])
         ->callMountedAction()
@@ -163,14 +163,13 @@ it('reads back how an item\'s count got where it is', function (): void {
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    app(ApplyStockChanges::class)([StockChange::add(MenuItem::class, $item->getKey(), 3)], StockMovementReason::Restock, note: 'Evening batch');
+    app(ApplyStockChanges::class)([StockChange::add(MenuItem::class, $item->id, 3)], StockMovementReason::Restock, note: 'Evening batch');
 
     $page = Livewire::test(ListMenuItems::class)
         ->mountAction(TestAction::make('stockHistory')->table($item));
 
     // The modal comes back as a partial of its own; the component's html() holds none.
-    $html = collect($page->effects['partials'] ?? [])
-        ->first(fn (mixed $partial, string $key): bool => str_starts_with($key, 'action-modals'));
+    $html = actionModalHtml($page);
 
     expect($html)->toBeString()
         ->toContain(StockMovementReason::Restock->label())
@@ -202,7 +201,7 @@ it('never writes back an option count the group modal did not change, and sets t
         ->mountAction(TestAction::make('edit')->table($group));
 
     // Four cheese go out with orders while the modal is open.
-    app(ApplyStockChanges::class)([StockChange::take(MenuAddOnOption::class, $cheese->getKey(), 4)], StockMovementReason::OrderPlaced);
+    app(ApplyStockChanges::class)([StockChange::take(MenuAddOnOption::class, $cheese->id, 4)], StockMovementReason::OrderPlaced);
 
     $page->setActionData(['max_picks' => 2])
         ->callMountedAction()
@@ -213,8 +212,8 @@ it('never writes back an option count the group modal did not change, and sets t
     Livewire::test(ManageMenuAddOnGroups::class)
         ->mountAction(TestAction::make('edit')->table($group->refresh()))
         ->setActionData([
-            'options.record-'.$cheese->getKey().'.stock_quantity' => 9,
-            'options.record-'.$raita->getKey().'.stock_quantity' => 3,
+            'options.record-'.$cheese->id.'.stock_quantity' => 9,
+            'options.record-'.$raita->id.'.stock_quantity' => 3,
         ])
         ->callMountedAction()
         ->assertHasNoActionErrors();
@@ -251,7 +250,7 @@ it('starts counting a new option from the group modal', function (): void {
 
 it('stops offering guests an option or a combo with none left, without switching the option off', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $curry = MenuItem::factory()->inCategory($category)->create();
 
@@ -264,10 +263,10 @@ it('stops offering guests an option or a combo with none left, without switching
     $meal = MenuCombo::factory()->onMenu($menu)->create();
     MenuComboItem::factory()->pairing($meal, MenuItem::factory()->inCategory($category)->stocked(0)->create())->create();
 
-    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->getKey())
+    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->id)
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->where('addOnGroups.0.options', fn (Collection $options): bool => $options->pluck('id')->all() === [$raita->getKey()])
+            ->where('addOnGroups.0.options', fn (Collection $options): bool => $options->pluck('id')->all() === [$raita->id])
             ->where('combos', []),
         );
 

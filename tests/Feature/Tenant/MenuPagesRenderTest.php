@@ -37,7 +37,7 @@ beforeEach(fn () => $this->seed(RolesAndPermissionsSeeder::class));
 
 it('renders every menu page with a full tree on it', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->servedBetween('07:00', '11:00')->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->servedBetween('07:00', '11:00')->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $sub = MenuCategory::factory()->under($category)->create();
 
@@ -52,7 +52,7 @@ it('renders every menu page with a full tree on it', function (): void {
     Livewire::test(ListMenus::class)->assertOk()->assertCanSeeTableRecords([$menu]);
     // The menu page is an outline. What is inside a category, the featured
     // items and the combos each open in a table of their own.
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->assertOk()
         ->assertSee($category->name)
         ->assertSee($sub->name);
@@ -68,27 +68,27 @@ it('renders every menu page with a full tree on it', function (): void {
     Livewire::test(CombosRelationManager::class, ['ownerRecord' => $menu, 'pageClass' => ArrangeMenu::class])
         ->assertOk()
         ->assertCanSeeTableRecords([$combo]);
-    Livewire::test(EditMenu::class, ['record' => $menu->getKey()])->assertOk();
+    Livewire::test(EditMenu::class, ['record' => $menu->id])->assertOk();
     Livewire::test(ListMenuItems::class)->assertOk()->assertCanSeeTableRecords([$direct, $nested]);
     Livewire::test(Settings::class)->assertOk();
 });
 
 it('renders the menu page for a tenant with nothing on it yet', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])->assertOk();
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])->assertOk();
     Livewire::test(FeaturedItemsRelationManager::class, ['ownerRecord' => $menu, 'pageClass' => ArrangeMenu::class])->assertOk();
     Livewire::test(CombosRelationManager::class, ['ownerRecord' => $menu, 'pageClass' => ArrangeMenu::class])->assertOk();
-    Livewire::test(EditMenu::class, ['record' => $menu->getKey()])->assertOk();
+    Livewire::test(EditMenu::class, ['record' => $menu->id])->assertOk();
     Livewire::test(ListMenuItems::class)->assertOk();
 });
 
 it('moves between panel pages without a blank browser load', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
@@ -105,7 +105,7 @@ it('moves between panel pages without a blank browser load', function (): void {
 
 it('serves every menu tab over HTTP, tab strip and all', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     MenuItem::factory()->inCategory($category)->create(['is_featured' => true]);
     MenuCombo::factory()->onMenu($menu)->create();

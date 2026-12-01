@@ -55,9 +55,10 @@ it('stays shut all day on the weekly holiday', function (): void {
     $monday = CarbonImmutable::parse('2026-09-14 12:00');
 
     expect($tenant->isOpenAt($monday))->toBeFalse()
-        // A holiday has no hours to read out.
-        ->and($tenant->hoursToday($monday)->opensAt())->toBeNull()
-        ->and($tenant->hoursToday($monday)->closesAt())->toBeNull();
+        // A holiday has a row, and no hours to read out of it.
+        ->and($tenant->hoursToday($monday))->not->toBeNull()
+        ->and($tenant->hoursToday($monday)?->opensAt())->toBeNull()
+        ->and($tenant->hoursToday($monday)?->closesAt())->toBeNull();
 });
 
 it('keeps a window that runs past midnight open on the morning after', function (): void {
@@ -79,8 +80,8 @@ it('reads the hours of a day as a clock does', function (): void {
     $hours = $tenant->hoursToday(CarbonImmutable::parse('2026-09-14 12:00'));
 
     // A time column hands back seconds; what a guest reads is hours and minutes.
-    expect($hours->opensAt())->toBe('09:30')
-        ->and($hours->closesAt())->toBe('22:45');
+    expect($hours?->opensAt())->toBe('09:30')
+        ->and($hours?->closesAt())->toBe('22:45');
 });
 
 it('reads the week once however many days are asked about', function (): void {

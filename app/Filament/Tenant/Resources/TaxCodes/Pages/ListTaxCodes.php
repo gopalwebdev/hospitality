@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Resources\TaxCodes\Pages;
 
+use App\Filament\Schemas\FormData;
 use App\Filament\Tenant\Resources\TaxCodes\Schemas\TaxCodeForm;
 use App\Filament\Tenant\Resources\TaxCodes\TaxCodeResource;
 use App\Models\TaxCode;
@@ -30,11 +31,11 @@ class ListTaxCodes extends ListRecords
             CreateAction::make()
                 ->label(__('panel.tax_codes.create'))
                 ->icon(Heroicon::OutlinedPlus)
-                ->mutateDataUsing(fn (array $data): array => TaxCodeForm::storeValue($data))
+                ->mutateDataUsing(fn (array $data): array => TaxCodeForm::storeValue(FormData::fields($data)))
                 ->using(function (array $data): TaxCode {
                     $tenant = Filament::getTenant();
 
-                    $code = new TaxCode($data);
+                    $code = new TaxCode(FormData::fields($data));
 
                     $code->forceFill([
                         'tenant_id' => $tenant instanceof Model ? $tenant->getKey() : null,

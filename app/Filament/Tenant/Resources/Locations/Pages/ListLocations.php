@@ -4,6 +4,7 @@ namespace App\Filament\Tenant\Resources\Locations\Pages;
 
 use App\Actions\Locations\CreateLocationRange;
 use App\Enums\LocationKind;
+use App\Filament\Schemas\FormData;
 use App\Filament\Tenant\Resources\Locations\LocationResource;
 use App\Models\Location;
 use App\Models\Tenant;
@@ -113,10 +114,10 @@ class ListLocations extends ListRecords
                 try {
                     $created = app(CreateLocationRange::class)(
                         $this->tenant(),
-                        LocationKind::from((string) $data['kind']),
-                        (string) $data['name_prefix'],
-                        (int) $data['from'],
-                        (int) $data['to'],
+                        LocationKind::from(FormData::text($data, 'kind') ?? ''),
+                        FormData::text($data, 'name_prefix') ?? '',
+                        FormData::integer($data, 'from'),
+                        FormData::integer($data, 'to'),
                     );
                 } catch (LogicException $exception) {
                     Notification::make()
@@ -147,13 +148,17 @@ class ListLocations extends ListRecords
      */
     private function counts(): array
     {
-        return once(fn (): array => Location::query()
-            ->toBase()
-            ->selectRaw('kind, count(*) as aggregate')
-            ->groupBy('kind')
-            ->pluck('aggregate', 'kind')
-            ->map(fn (int|string $count): int => (int) $count)
-            ->all());
+        return once(function (): array {
+            $counts = [];
+
+            foreach (Location::query()->toBase()->selectRaw('kind, count(*) as aggregate')->groupBy('kind')->get() as $row) {
+                if (is_string($row->kind) && is_numeric($row->aggregate)) {
+                    $counts[$row->kind] = (int) $row->aggregate;
+                }
+            }
+
+            return $counts;
+        });
     }
 
     /**

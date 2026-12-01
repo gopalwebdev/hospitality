@@ -68,7 +68,7 @@ function addOnOptionRow(string $name, string $price = '', int $upTo = 1, bool $d
 function addOnItemFor(Tenant $tenant): MenuItem
 {
     return MenuItem::factory()
-        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create())
+        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create())
         ->create();
 }
 
@@ -91,7 +91,7 @@ it('makes a required group of one pick, one of each option', function (): void {
     $group = addOnGroupNamed('Choose your bread');
     $options = $group->options()->inMenuOrder()->get();
 
-    expect($group->tenant_id)->toBe($tenant->getKey())
+    expect($group->tenant_id)->toBe($tenant->id)
         ->and($group->is_required)->toBeTrue()
         ->and($group->max_picks)->toBe(1)
         ->and($group->getTranslation('name', Locale::Tamil->value))->toBe('ரொட்டியைத் தேர்ந்தெடுக்கவும்')
@@ -100,7 +100,7 @@ it('makes a required group of one pick, one of each option', function (): void {
         ->and($options->pluck('price')->all())->toBe([0, 2050])
         ->and($options->pluck('max_per_item')->all())->toBe([1, 1])
         ->and($options->pluck('is_default')->all())->toBe([true, false])
-        ->and($options->pluck('tenant_id')->unique()->all())->toBe([$tenant->getKey()]);
+        ->and($options->pluck('tenant_id')->unique()->all())->toBe([$tenant->id]);
 });
 
 it('makes an optional group with no limit, the same option allowed twice', function (): void {
@@ -190,27 +190,25 @@ it('opens a group with its answers, and each option as stored, a free one blank'
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    $state = Livewire::test(ManageMenuAddOnGroups::class)
-        ->mountAction(TestAction::make('edit')->table($group))
-        ->instance()
-        ->getSchema('mountedActionSchema0')
-        ->getRawState();
+    $state = componentOf(Livewire::test(ManageMenuAddOnGroups::class)
+        ->mountAction(TestAction::make('edit')->table($group)), ManageMenuAddOnGroups::class)->getSchema('mountedActionSchema0')
+        ?->getRawState();
 
     // Filled from the relationship the groups table already loaded with every
     // column — pins the bug where a narrower preview left these blank.
-    $cheeseRow = $state['options']['record-'.$cheese->getKey()];
+    $cheeseRow = data_get($state, 'options.record-'.$cheese->id);
 
-    expect($state['is_required'])->toBeFalse()
-        ->and($state['max_picks'])->toBe(3)
-        ->and($cheeseRow['price'])->toBe(20.5)
-        ->and($cheeseRow['max_per_item'])->toBe(2)
-        ->and($cheeseRow['is_default'])->toBeTrue()
+    expect(data_get($state, 'is_required'))->toBeFalse()
+        ->and(data_get($state, 'max_picks'))->toBe(3)
+        ->and(data_get($cheeseRow, 'price'))->toBe(20.5)
+        ->and(data_get($cheeseRow, 'max_per_item'))->toBe(2)
+        ->and(data_get($cheeseRow, 'is_default'))->toBeTrue()
         // Free reads as the placeholder rather than "0".
-        ->and($state['options']['record-'.$raita->getKey()]['price'])->toBeNull()
+        ->and(data_get($state, 'options.record-'.$raita->id.'.price'))->toBeNull()
         // An add-on is normally taxed with its item, so the one tax control on
         // the row — the code picker, which carries both the rate and the number
         // — is offered and left blank. Its placeholder reads "Item's".
-        ->and($cheeseRow['tax_code_id'])->toBeNull();
+        ->and(data_get($cheeseRow, 'tax_code_id'))->toBeNull();
 });
 
 it('edits a group from one pick to two, writing its options back exactly as they were stored', function (): void {
@@ -231,7 +229,7 @@ it('edits a group from one pick to two, writing its options back exactly as they
 
     expect($group->refresh()->max_picks)->toBe(2)
         ->and($group->is_required)->toBeFalse()
-        ->and($group->options()->inMenuOrder()->pluck('id')->all())->toBe([$cheese->getKey(), $raita->getKey()])
+        ->and($group->options()->inMenuOrder()->pluck('id')->all())->toBe([$cheese->id, $raita->id])
         ->and($cheese->refresh()->price)->toBe(4050)
         ->and($raita->refresh()->price)->toBe(0);
 });
@@ -249,14 +247,14 @@ it('attaches a group to items, after the groups each already offers', function (
 
     Livewire::test(ManageMenuAddOnGroups::class)
         ->callAction(TestAction::make('attachToItems')->table($spice), [
-            'items' => [$curry->getKey(), $dal->getKey()],
+            'items' => [$curry->id, $dal->id],
         ])
         ->assertHasNoActionErrors();
 
     // The curry still reads its bread first.
-    expect($curry->addOnGroupLinks()->inMenuOrder()->pluck('menu_add_on_group_id')->all())->toBe([$bread->getKey(), $spice->getKey()])
-        ->and($dal->addOnGroupLinks()->pluck('menu_add_on_group_id')->all())->toBe([$spice->getKey()])
-        ->and($spice->itemLinks()->pluck('tenant_id')->unique()->all())->toBe([$tenant->getKey()]);
+    expect($curry->addOnGroupLinks()->inMenuOrder()->pluck('menu_add_on_group_id')->all())->toBe([$bread->id, $spice->id])
+        ->and($dal->addOnGroupLinks()->pluck('menu_add_on_group_id')->all())->toBe([$spice->id])
+        ->and($spice->itemLinks()->pluck('tenant_id')->unique()->all())->toBe([$tenant->id]);
 });
 
 it('attaches a group only to this tenant\'s items that do not offer it yet', function (): void {
@@ -271,11 +269,11 @@ it('attaches a group only to this tenant\'s items that do not offer it yet', fun
 
     foreach ([$already, $theirItem] as $item) {
         Livewire::test(ManageMenuAddOnGroups::class)
-            ->callAction(TestAction::make('attachToItems')->table($spice), ['items' => [$item->getKey()]]);
+            ->callAction(TestAction::make('attachToItems')->table($spice), ['items' => [$item->id]]);
     }
 
     expect($spice->itemLinks()->count())->toBe(1)
-        ->and(MenuItemAddOnGroup::query()->where('menu_item_id', $theirItem->getKey())->exists())->toBeFalse();
+        ->and(MenuItemAddOnGroup::query()->where('menu_item_id', $theirItem->id)->exists())->toBeFalse();
 });
 
 it('takes a deleted group off every item, and leaves the items', function (): void {
@@ -290,10 +288,10 @@ it('takes a deleted group off every item, and leaves the items', function (): vo
     Livewire::test(ManageMenuAddOnGroups::class)
         ->callAction(TestAction::make('delete')->table($group));
 
-    expect(MenuAddOnGroup::query()->withoutGlobalScopes()->whereKey($group->getKey())->exists())->toBeFalse()
-        ->and(MenuAddOnOption::query()->whereKey($option->getKey())->exists())->toBeFalse()
-        ->and(MenuItemAddOnGroup::query()->whereKey($link->getKey())->exists())->toBeFalse()
-        ->and(MenuItem::query()->withoutGlobalScopes()->whereKey($item->getKey())->exists())->toBeTrue();
+    expect(MenuAddOnGroup::query()->withoutGlobalScopes()->whereKey($group->id)->exists())->toBeFalse()
+        ->and(MenuAddOnOption::query()->whereKey($option->id)->exists())->toBeFalse()
+        ->and(MenuItemAddOnGroup::query()->whereKey($link->id)->exists())->toBeFalse()
+        ->and(MenuItem::query()->withoutGlobalScopes()->whereKey($item->id)->exists())->toBeTrue();
 });
 
 it('shows staff the groups and lets them change nothing', function (): void {
@@ -329,8 +327,8 @@ it('refuses an option or a link reaching into another tenant\'s group, even arou
     $myItem = addOnItemFor($tenant);
 
     expect(fn () => MenuAddOnOption::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'menu_add_on_group_id' => $theirGroup->getKey(),
+        'tenant_id' => $tenant->id,
+        'menu_add_on_group_id' => $theirGroup->id,
     ]))->toThrow(LogicException::class, 'another tenant')
         ->and(fn () => MenuItemAddOnGroup::factory()->linking($myItem, $theirGroup)->create())
         ->toThrow(LogicException::class, 'another tenant');
@@ -338,7 +336,7 @@ it('refuses an option or a link reaching into another tenant\'s group, even arou
 
 it('lists groups in the same number of queries however many there are', function (): void {
     $tenant = Tenant::factory()->create();
-    $category = MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create();
+    $category = MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create();
 
     $addGroup = function () use ($tenant, $category): void {
         $group = MenuAddOnGroup::factory()->ofTenant($tenant)->create();
@@ -378,7 +376,7 @@ it('makes a group from an item\'s form without leaving the item', function (): v
     $link = MenuItemAddOnGroup::factory()
         ->linking($item, MenuAddOnGroup::factory()->ofTenant($tenant)->create())
         ->create();
-    $row = 'addOnGroupLinks.record-'.$link->getKey().'.menu_add_on_group_id';
+    $row = 'addOnGroupLinks.record-'.$link->id.'.menu_add_on_group_id';
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
@@ -403,11 +401,11 @@ it('makes a group from an item\'s form without leaving the item', function (): v
 
     // Made outside its own page, so the tenant is stamped by hand, and the
     // options are saved by the repeater nested in the select's modal.
-    expect($spice->tenant_id)->toBe($tenant->getKey())
+    expect($spice->tenant_id)->toBe($tenant->id)
         ->and($spice->is_required)->toBeTrue()
         ->and($spice->max_picks)->toBe(1)
-        ->and($spice->options()->pluck('tenant_id')->all())->toBe([$tenant->getKey(), $tenant->getKey()]);
+        ->and($spice->options()->pluck('tenant_id')->all())->toBe([$tenant->id, $tenant->id]);
 
     // And the row the select was opened from now names it.
-    $page->assertActionDataSet([$row => $spice->getKey()]);
+    $page->assertActionDataSet([$row => $spice->id]);
 });

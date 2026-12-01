@@ -40,7 +40,7 @@ final readonly class SpreadAcrossOrders
 
             $given = min($outstanding, $remaining);
 
-            $allocations[$order->getKey()] = $given;
+            $allocations[$order->id] = $given;
             $remaining -= $given;
         }
 

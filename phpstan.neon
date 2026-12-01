@@ -1,6 +1,7 @@
 includes:
     - vendor/larastan/larastan/extension.neon
     - vendor/nesbot/carbon/extension.neon
+    - vendor/pestphp/pest/extension.neon
 
 parameters:
     paths:
@@ -9,11 +10,54 @@ parameters:
         - config/
         - database/
         - routes/
+        - tests/
 
-    level: 8
+
+    # The strictest level, with no baseline and no ignored errors: every
+    # `mixed` (form state, action arguments, aggregates, getKey()) is narrowed
+    # in code — see App\Filament\Schemas\FormData — rather than cast or
+    # suppressed. Keep it that way: fix the type, never add an ignore.
+    level: max
+
+    # Kept inside the project, so CI can carry the result cache between runs
+    # (.github/workflows/ci.yml). storage/framework/cache is gitignored.
+    tmpDir: storage/framework/cache/phpstan
 
     # Framework docblocks are often more optimistic than the code they describe
     # (Seeder::$command is documented non-nullable but is an untyped property
     # defaulting to null). Without this, guarding against reality is reported
     # as a redundant check.
     treatPhpDocTypesAsCertain: false
+
+    # This application is served by FrankenPHP in worker mode, through Laravel
+    # Octane (config/octane.php, OCTANE_SERVER=frankenphp). A worker boots the
+    # app once and serves many requests from the same process, so request
+    # state captured by a singleton or a static outlives the request that made
+    # it. Larastan reports the usual ways that happens (the request, config,
+    # auth or the container injected into something long-lived). See "Code
+    # must be safe under Octane" in .ai/rules/app.md.
+    #
+    # Octane's Swoole-only APIs (Octane::concurrently(), the `octane` cache
+    # store, Octane tables, ticks) do not exist under FrankenPHP and must not
+    # be used. The worker script Octane generates (public/frankenphp-worker.php)
+    # and the frankenphp binary are gitignored and deliberately outside
+    # `paths`.
+    checkOctaneCompatibility: true
+
+    # Guards that pass today and must keep passing.
+    checkModelAppends: true
+    checkUninitializedProperties: true
+    checkDynamicProperties: true
+    noEnvCallsOutsideOfConfig: true
+
+    # An ignore that no longer matches anything is itself an error, so dead
+    # suppressions do not pile up.
+    reportUnmatchedIgnoredErrors: true
+
+services:
+    # Pest documents a test closure's $this as its TestCall; it is the test
+    # case at runtime. See the class.
+    -
+        class: Tests\PHPStan\PestTestCaseClosureThis
+        tags:
+            - phpstan.functionParameterClosureThisExtension

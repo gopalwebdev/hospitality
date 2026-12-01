@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources\HomeRows\RelationManagers;
 
 use App\Enums\HomeTileAction;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\TranslatedFields;
 use App\Filament\Tables\Reordering;
 use App\Filament\Tenant\Resources\HomeRows\Schemas\HomeTileForm;
@@ -97,7 +98,7 @@ class TilesRelationManager extends RelationManager
                 EditAction::make()
                     ->iconButton()
                     ->icon(Heroicon::OutlinedPencilSquare)
-                    ->mutateRecordDataUsing(fn (array $data, HomeTile $record): array => HomeTileForm::fillTranslations($data, $record)),
+                    ->mutateRecordDataUsing(fn (array $data, HomeTile $record): array => HomeTileForm::fillTranslations(FormData::fields($data), $record)),
 
                 DeleteAction::make()
                     ->iconButton()

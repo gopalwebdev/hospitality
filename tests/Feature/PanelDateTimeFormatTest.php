@@ -36,7 +36,7 @@ beforeEach(function (): void {
 
 it('reads a table column on a 12-hour clock, with no seconds', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $order = Order::factory()->onMenu($menu)->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -47,10 +47,9 @@ it('reads a table column on a 12-hour clock, with no seconds', function (): void
         ->call('loadTable')
         ->html();
 
-    $placed = $order->created_at;
+    $placed = $order->created_at ?? throw new LogicException('A created order has no created_at.');
 
-    expect($placed)->not->toBeNull()
-        ->and($html)->toContain($placed->translatedFormat(AppServiceProvider::DATE_TIME_FORMAT))
+    expect($html)->toContain($placed->translatedFormat(AppServiceProvider::DATE_TIME_FORMAT))
         ->and($html)->not->toContain($placed->format('H:i:s'));
 });
 
@@ -58,7 +57,7 @@ it('reads an infolist entry the same way', function (): void {
     $tenant = Tenant::factory()->create();
 
     $item = MenuItem::factory()
-        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create())
+        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create())
         ->stocked(5)
         ->create();
 
@@ -68,18 +67,18 @@ it('reads an infolist entry the same way', function (): void {
         ->mountAction(TestAction::make('stockHistory')->table($item));
 
     // The modal comes back as a partial of its own; the component's html() holds none.
-    $html = collect($page->effects['partials'] ?? [])
-        ->first(fn (mixed $partial, string $key): bool => str_starts_with($key, 'action-modals'));
+    $html = actionModalHtml($page);
 
     $movement = StockMovement::query()
-        ->where('menu_item_id', $item->getKey())
+        ->where('menu_item_id', $item->id)
         ->latest('id')
         ->firstOrFail();
 
+    $recorded = $movement->created_at ?? throw new LogicException('A stock movement has no created_at.');
+
     expect($movement->reason)->toBe(StockMovementReason::Count)
-        ->and($html)->toBeString()
-        ->toContain($movement->created_at->translatedFormat(AppServiceProvider::DATE_TIME_FORMAT))
-        ->not->toContain($movement->created_at->format('H:i:s'));
+        ->and($html)->toContain($recorded->translatedFormat(AppServiceProvider::DATE_TIME_FORMAT))
+        ->and($html)->not->toContain($recorded->format('H:i:s'));
 });
 
 it('states the formats it sets', function (): void {

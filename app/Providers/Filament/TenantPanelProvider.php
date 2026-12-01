@@ -41,7 +41,7 @@ class TenantPanelProvider extends PanelProvider
             ->id(FilamentPanel::Tenant->value)
             ->path(FilamentPanel::Tenant->path())
             ->tenant(Tenant::class, slugAttribute: 'slug')
-            ->tenantDomain('{tenant:slug}.'.config('app.domain'))
+            ->tenantDomain('{tenant:slug}.'.config()->string('app.domain'))
             ->login(Login::class)
             ->brandName(fn (): string => $this->brandName())
             ->brandLogo(fn (): View => view('filament.brand', [

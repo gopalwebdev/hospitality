@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Resources\Menus\Tables;
 
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\TranslatedFields;
 use App\Filament\Tenant\Resources\Menus\MenuResource;
 use App\Filament\Tenant\Resources\Menus\Schemas\MenuForm;
@@ -56,7 +57,7 @@ class MenusTable
                     // Spatie hands back one language for a translated column;
                     // this form edits them all, so the whole document is put
                     // back before the fields are filled.
-                    ->mutateRecordDataUsing(fn (array $data, Menu $record): array => MenuForm::fillTranslations($data, $record)),
+                    ->mutateRecordDataUsing(fn (array $data, Menu $record): array => MenuForm::fillTranslations(FormData::fields($data), $record)),
 
                 DeleteAction::make()
                     ->iconButton()

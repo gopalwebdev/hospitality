@@ -79,7 +79,7 @@ abstract class OtpLogin extends BaseLogin
             'data.email' => ['required', 'string', 'email'],
         ], attributes: ['data.email' => 'email address']);
 
-        $email = trim((string) ($this->data['email'] ?? ''));
+        $email = is_string($this->data['email'] ?? null) ? trim($this->data['email']) : '';
 
         $failure = $this->issueCode($email);
 
@@ -152,11 +152,11 @@ abstract class OtpLogin extends BaseLogin
 
         $user = $this->findUser($this->codeSentTo);
 
-        if ($user === null) {
+        if (! $user instanceof User) {
             $this->throwFailureValidationException();
         }
 
-        $result = app(VerifyOneTimePassword::class)($user, (string) $data['code']);
+        $result = app(VerifyOneTimePassword::class)($user, is_string($data['code'] ?? null) ? $data['code'] : '');
 
         if (! $result->isVerified()) {
             // Cleared so the boxes are ready for the next try, and so the
@@ -192,7 +192,7 @@ abstract class OtpLogin extends BaseLogin
 
         // The page says so rather than pretending a code is on its way. A
         // knowing trade for two small internal panels: see .ai/rules/otp.md.
-        if ($user === null) {
+        if (! $user instanceof User) {
             return 'There is no account for that email address.';
         }
 
@@ -332,7 +332,7 @@ abstract class OtpLogin extends BaseLogin
         return Html::make(fn (): HtmlString => new HtmlString(sprintf(
             '<p class="fi-otp-note">%s</p>',
             $this->hasRequestedCode
-                ? sprintf('The code expires in %d minutes. Can\'t find it? Check your spam folder.', (int) config('otp.ttl'))
+                ? sprintf('The code expires in %d minutes. Can\'t find it? Check your spam folder.', config()->integer('otp.ttl'))
                 : 'We\'ll email you a one-time code. No password needed.',
         )));
     }
@@ -342,7 +342,7 @@ abstract class OtpLogin extends BaseLogin
      */
     protected function codeLength(): int
     {
-        return (int) config('otp.length');
+        return config()->integer('otp.length');
     }
 
     /**

@@ -12,6 +12,7 @@ use App\Models\Payment;
 use App\Models\PaymentDevice;
 use App\Models\Tenant;
 use App\Models\User;
+use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -57,7 +58,7 @@ final readonly class RecordPayment
                 ->orderBy('id')
                 ->lockForUpdate()
                 ->get(['id', 'tenant_id', 'status', 'total'])
-                ->keyBy(fn (Order $order): int => $order->getKey());
+                ->keyBy(fn (Order $order): int => $order->id);
 
             throw_if($allocations === [], PaymentRefused::class, PaymentRefusal::AllocationMismatch);
 
@@ -137,17 +138,24 @@ final readonly class RecordPayment
      */
     private function amountsAlreadyPaid(array $orderIds): array
     {
-        return OrderPayment::query()
+        $rows = OrderPayment::query()
             ->withoutGlobalScopes()
             ->whereIn('order_payments.order_id', $orderIds)
-            ->whereExists(fn ($payment) => $payment
+            ->whereExists(fn (QueryBuilder $payment): QueryBuilder => $payment
                 ->from('payments')
                 ->whereColumn('payments.id', 'order_payments.payment_id')
                 ->whereNull('payments.voided_at'))
             ->groupBy('order_payments.order_id')
             ->selectRaw('order_payments.order_id as order_id, sum(order_payments.amount) as amount_paid')
-            ->pluck('amount_paid', 'order_id')
-            ->map(fn ($amount): int => (int) $amount)
-            ->all();
+            ->get();
+
+        $paid = [];
+
+        foreach ($rows as $row) {
+            $amount = $row->getAttribute('amount_paid');
+            $paid[$row->order_id] = is_numeric($amount) ? (int) $amount : 0;
+        }
+
+        return $paid;
     }
 }

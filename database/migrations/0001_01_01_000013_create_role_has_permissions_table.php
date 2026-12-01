@@ -17,8 +17,8 @@ return new class extends Migration
 
         // The last of the permission tables: drop whatever Spatie cached against the old ones.
         app('cache')
-            ->store(config('permission.cache.store') !== 'default' ? config('permission.cache.store') : null)
-            ->forget(config('permission.cache.key'));
+            ->store(($store = config()->string('permission.cache.store')) !== 'default' ? $store : null)
+            ->forget(config()->string('permission.cache.key'));
     }
 
     public function down(): void

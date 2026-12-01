@@ -105,7 +105,7 @@ class MenuAddOnGroup extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeByName(Builder $query): void
     {

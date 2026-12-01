@@ -101,7 +101,7 @@ class MenuCategoryForm
             ->where('tenant_id', $tenantId)
             ->byName()
             ->get()
-            ->mapWithKeys(fn (Menu $menu): array => [$menu->getKey() => $menu->name])
+            ->mapWithKeys(fn (Menu $menu): array => [$menu->id => $menu->name])
             ->all());
     }
 }

@@ -13,6 +13,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\Relation;
 
 /**
  * What staff have taken from guests — cash, UPI and card — and what it settled.
@@ -70,15 +71,13 @@ class PaymentResource extends Resource
      */
     public static function getRecordRouteBindingEloquentQuery(): Builder
     {
-        // Filament's own is a query of the resource's model, which is this one.
-        /** @var Builder<Payment> $query */
-        $query = parent::getRecordRouteBindingEloquentQuery();
-
-        return $query->with([
+        // Filament's own is the resource's model's query, which for a
+        // tenant-scoped resource is exactly this.
+        return Payment::query()->with([
             'paymentDevice',
             'recordedBy',
-            'allocations' => fn ($allocations) => $allocations->orderBy('id'),
-            'allocations.order' => fn ($order) => $order->select(['id', 'tenant_id', 'total']),
+            'allocations' => fn (Relation $allocations): Relation => $allocations->orderBy('id'),
+            'allocations.order' => fn (Relation $order): Relation => $order->select(['id', 'tenant_id', 'total']),
         ]);
     }
 

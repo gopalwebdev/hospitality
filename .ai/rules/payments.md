@@ -37,7 +37,7 @@ There is no `orders.amount_paid`. A cached sum drifts; `charges_total` is a copy
 
 **Two traps, both of which have already cost an afternoon:**
 
-- **The alias must be exactly `amount_paid`, and the sum must be constrained to live payments.** `Order::amountPaid()` reads the loaded value back under that name. Get either wrong and the payment badge shows a **wrong number with no error at all** — nothing throws, nothing logs. The expression is `->withSum(['paymentAllocations as amount_paid' => fn ($q) => $q->whereHas('payment', fn ($p) => $p->live())], 'amount')`, and `OrdersTable`, `OrderResource` and `LocationsTable` all use exactly it.
+- **The alias must be exactly `amount_paid`, and the sum must be constrained to live payments.** `Order::amountPaid()` reads the loaded value back under that name. Get either wrong and the payment badge shows a **wrong number with no error at all** — nothing throws, nothing logs. The constraint lives in one place, the `Order::livePaymentAllocations()` relation, so the expression is `->withSum('livePaymentAllocations as amount_paid', 'amount')`; `OrdersTable`, `OrderResource`, `LocationsTable` and `TakeOrder` all use exactly it, and `amountPaid()`'s own fallback sums the same relation. Do not hand-write the `whereHas('payment', …)` closure again: inside `withSum()` Larastan cannot type it, and a second copy is how the two drift.
 - **`scopeUnsettled()` does not exclude a cancelled order.** It answers "owes money", which a cancelled order technically does. Anywhere orders are listed *to be settled*, filter to `OrderStatus::Placed` as well — the orders table's Unsettled filter and `LocationsTable::outstandingOrders()` both do.
 
 ## A method names its own device and reference, and what it does not name is cleared

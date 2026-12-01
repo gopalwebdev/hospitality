@@ -119,14 +119,12 @@ enum Diet: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $diet): array {
-                $options[$diet->value] = $diet->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $diet) {
+            $options[$diet->value] = $diet->label();
+        }
+
+        return $options;
     }
 }

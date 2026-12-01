@@ -75,14 +75,12 @@ enum OrderPeriod: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $period): array {
-                $options[$period->value] = $period->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $period) {
+            $options[$period->value] = $period->label();
+        }
+
+        return $options;
     }
 }

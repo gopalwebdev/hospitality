@@ -31,12 +31,12 @@ beforeEach(function (): void {
 
 it('shows only the language the form is switched to', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     // The schema argument is omitted on purpose: the helpers resolve the
     // mounted action's own schema when it is left off.
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->mountAction(TestAction::make('createCategory')->table())
         ->assertSchemaComponentStateSet(TranslatedFields::LOCALE_KEY, Locale::default()->value)
         ->assertSchemaComponentVisible('name.'.Locale::English->value)
@@ -45,7 +45,7 @@ it('shows only the language the form is switched to', function (): void {
 
 it('opens on English on a form that was filled, not just a blank one', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -57,21 +57,21 @@ it('opens on English on a form that was filled, not just a blank one', function 
     // state.
     $english = Locale::default()->value;
 
-    Livewire::test(EditMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(EditMenu::class, ['record' => $menu->id])
         ->assertSchemaComponentStateSet(TranslatedFields::LOCALE_KEY, $english);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
-        ->mountAction(TestAction::make('rename')->table('category-'.$category->getKey()))
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
+        ->mountAction(TestAction::make('rename')->table('category-'.$category->id))
         ->assertSchemaComponentStateSet(TranslatedFields::LOCALE_KEY, $english);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
-        ->mountAction(TestAction::make('createSubCategory')->table('category-'.$category->getKey()))
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
+        ->mountAction(TestAction::make('createSubCategory')->table('category-'.$category->id))
         ->assertSchemaComponentStateSet(TranslatedFields::LOCALE_KEY, $english);
 });
 
 it('opens on the language the panel is being worked in', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -81,28 +81,28 @@ it('opens on the language the panel is being worked in', function (): void {
     // modal's, blank or filled — starts there instead of on English.
     App::setLocale(Locale::Tamil->value);
 
-    Livewire::test(EditMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(EditMenu::class, ['record' => $menu->id])
         ->assertSchemaComponentStateSet(TranslatedFields::LOCALE_KEY, Locale::Tamil->value)
         ->assertSchemaComponentVisible('name.'.Locale::Tamil->value)
         ->assertSchemaComponentHidden('name.'.Locale::English->value);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->mountAction(TestAction::make('createCategory')->table())
         ->assertSchemaComponentStateSet(TranslatedFields::LOCALE_KEY, Locale::Tamil->value);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
-        ->mountAction(TestAction::make('rename')->table('category-'.$category->getKey()))
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
+        ->mountAction(TestAction::make('rename')->table('category-'.$category->id))
         ->assertSchemaComponentStateSet(TranslatedFields::LOCALE_KEY, Locale::Tamil->value);
 });
 
 it('falls back to English when the form is handed a language it does not have', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     // The switcher is a form field like any other and can arrive as anything.
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->mountAction(TestAction::make('createCategory')->table())
         ->set('mountedActions.0.data.'.TranslatedFields::LOCALE_KEY, 'klingon')
         ->assertSchemaComponentVisible('name.'.Locale::English->value);
@@ -110,10 +110,10 @@ it('falls back to English when the form is handed a language it does not have', 
 
 it('shows the other language once the switcher is moved', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->mountAction(TestAction::make('createCategory')->table())
         ->set('mountedActions.0.data.'.TranslatedFields::LOCALE_KEY, Locale::Tamil->value)
         ->assertSchemaComponentHidden('name.'.Locale::English->value)
@@ -122,12 +122,12 @@ it('shows the other language once the switcher is moved', function (): void {
 
 it('keeps the language that is off screen when the form is saved', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     // The whole point of dehydratedWhenHidden(): typing the Tamil and saving
     // while English is off screen must not blank the English.
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->callAction(TestAction::make('createCategory')->table(), [
             'name' => [Locale::English->value => 'Starters', Locale::Tamil->value => 'தொடக்கங்கள்'],
             TranslatedFields::LOCALE_KEY => Locale::Tamil->value,
@@ -145,12 +145,12 @@ it('keeps the language that is off screen when the form is saved', function (): 
 
 it('still insists on English while Tamil is the language on screen', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     // The required rule lives on the English input, which is hidden here — so
     // it rides on every language's input and reads English out of the state.
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->callAction(TestAction::make('createCategory')->table(), [
             'name' => [Locale::Tamil->value => 'தொடக்கங்கள்'],
             TranslatedFields::LOCALE_KEY => Locale::Tamil->value,
@@ -163,14 +163,14 @@ it('still insists on English while Tamil is the language on screen', function ()
 
 it('still refuses a duplicate English name while Tamil is on screen', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     MenuCategory::factory()->inMenu($menu)->create(['name' => [Locale::English->value => 'Starters']]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     // Uniqueness is built on the English name in the database, so a save that
     // passed validation here would fail at the index instead.
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->callAction(TestAction::make('createCategory')->table(), [
             'name' => [Locale::English->value => 'Starters', Locale::Tamil->value => 'வேறு'],
             TranslatedFields::LOCALE_KEY => Locale::Tamil->value,
@@ -183,15 +183,15 @@ it('still refuses a duplicate English name while Tamil is on screen', function (
 
 it('fills the switcher form with every language when editing', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create([
         'name' => [Locale::English->value => 'Starters', Locale::Tamil->value => 'தொடக்கங்கள்'],
     ]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
-        ->mountAction(TestAction::make('rename')->table('category-'.$category->getKey()))
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
+        ->mountAction(TestAction::make('rename')->table('category-'.$category->id))
         ->assertActionDataSet([
             'name' => [Locale::English->value => 'Starters', Locale::Tamil->value => 'தொடக்கங்கள்'],
         ]);

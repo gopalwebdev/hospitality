@@ -372,8 +372,8 @@ class Settings extends Page
      */
     private function typedRate(Get $get): int
     {
-        return PricingFields::toBasisPoints($get('cgst_rate_percentage') ?? 0)
-            + PricingFields::toBasisPoints($get('sgst_rate_percentage') ?? 0);
+        return PricingFields::toBasisPoints($get->float('cgst_rate_percentage'))
+            + PricingFields::toBasisPoints($get->float('sgst_rate_percentage'));
     }
 
     /**
@@ -389,8 +389,8 @@ class Settings extends Page
     {
         $half = intdiv(TenantSetting::DEFAULT_TAX_RATE_BASIS_POINTS, 2);
 
-        $data['cgst_rate_percentage'] = PricingFields::toPercentage((int) ($data['cgst_rate'] ?? $half));
-        $data['sgst_rate_percentage'] = PricingFields::toPercentage((int) ($data['sgst_rate'] ?? $half));
+        $data['cgst_rate_percentage'] = PricingFields::toPercentage(PricingFields::storedInteger($data['cgst_rate'] ?? $half));
+        $data['sgst_rate_percentage'] = PricingFields::toPercentage(PricingFields::storedInteger($data['sgst_rate'] ?? $half));
 
         return $data;
     }
@@ -405,8 +405,8 @@ class Settings extends Page
      */
     private function storableRates(array $data): array
     {
-        $data['cgst_rate'] = PricingFields::toBasisPoints($data['cgst_rate_percentage'] ?? 0);
-        $data['sgst_rate'] = PricingFields::toBasisPoints($data['sgst_rate_percentage'] ?? 0);
+        $data['cgst_rate'] = PricingFields::toBasisPoints(PricingFields::typedNumber($data['cgst_rate_percentage'] ?? null));
+        $data['sgst_rate'] = PricingFields::toBasisPoints(PricingFields::typedNumber($data['sgst_rate_percentage'] ?? null));
 
         unset($data['cgst_rate_percentage'], $data['sgst_rate_percentage']);
 

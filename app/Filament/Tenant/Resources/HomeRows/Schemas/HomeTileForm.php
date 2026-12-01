@@ -141,7 +141,7 @@ class HomeTileForm
      */
     private static function actionIs(Get $get, HomeTileAction $action): bool
     {
-        return HomeTileAction::tryFrom((string) $get('action')) === $action;
+        return HomeTileAction::tryFrom($get->string('action')) === $action;
     }
 
     /**
@@ -151,15 +151,13 @@ class HomeTileForm
      */
     private static function actionDescriptions(): array
     {
-        return array_reduce(
-            HomeTileAction::cases(),
-            static function (array $descriptions, HomeTileAction $action): array {
-                $descriptions[$action->value] = $action->description();
+        $descriptions = [];
 
-                return $descriptions;
-            },
-            [],
-        );
+        foreach (HomeTileAction::cases() as $action) {
+            $descriptions[$action->value] = $action->description();
+        }
+
+        return $descriptions;
     }
 
     /**
@@ -172,6 +170,6 @@ class HomeTileForm
     {
         $tenant = Filament::getTenant();
 
-        return 'home-tiles/'.($tenant instanceof Tenant ? $tenant->getKey() : 'shared');
+        return 'home-tiles/'.($tenant instanceof Tenant ? $tenant->id : 'shared');
     }
 }

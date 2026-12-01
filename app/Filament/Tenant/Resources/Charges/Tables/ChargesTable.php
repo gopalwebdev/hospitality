@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources\Charges\Tables;
 
 use App\Enums\ChargeCalculation;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Schemas\TranslatedFields;
 use App\Filament\Tables\Reordering;
@@ -62,10 +63,10 @@ class ChargesTable
                     ->iconButton()
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->mutateRecordDataUsing(fn (array $data, Charge $record): array => ChargeForm::fillTranslations(
-                        ChargeForm::fillValue($data),
+                        ChargeForm::fillValue(FormData::fields($data)),
                         $record,
                     ))
-                    ->mutateDataUsing(fn (array $data): array => ChargeForm::storeValue($data)),
+                    ->mutateDataUsing(fn (array $data): array => ChargeForm::storeValue(FormData::fields($data))),
 
                 DeleteAction::make()
                     ->iconButton()

@@ -16,7 +16,7 @@ class PermissionObserver
     public function updating(Permission $permission): void
     {
         throw_if(
-            $permission->isDirty('name') && PermissionEnum::tryFrom((string) $permission->getOriginal('name')) instanceof PermissionEnum,
+            $permission->isDirty('name') && is_string($original = $permission->getOriginal('name')) && PermissionEnum::tryFrom($original) instanceof PermissionEnum,
             LogicException::class,
             'A built-in permission may not be renamed.',
         );
