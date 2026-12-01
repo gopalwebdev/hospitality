@@ -162,7 +162,11 @@
 
             <div class="actions">
                 @if ($isRetryable)
-                    <button type="button" class="button primary" onclick="window.location.reload()">Try again</button>
+                    {{-- No inline onclick: the Content-Security-Policy blocks inline handlers. --}}
+                    <button type="button" class="button primary" data-reload>Try again</button>
+                    <script nonce="{{ Vite::cspNonce() }}">
+                        document.querySelector('[data-reload]')?.addEventListener('click', () => window.location.reload());
+                    </script>
                 @endif
                 <a class="button{{ $isRetryable ? '' : ' primary' }}" href="{{ url('/') }}">Go to the home page</a>
             </div>

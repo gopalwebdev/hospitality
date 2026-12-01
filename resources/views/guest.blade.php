@@ -43,7 +43,7 @@
 
         @include('partials.boot-loader')
 
-        <script>
+        <script nonce="{{ Vite::cspNonce() }}">
             if ('serviceWorker' in navigator) {
                 window.addEventListener('load', function () {
                     navigator.serviceWorker

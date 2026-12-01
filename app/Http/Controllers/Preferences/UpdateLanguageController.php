@@ -30,10 +30,10 @@ class UpdateLanguageController extends Controller
             name: SetLocale::COOKIE,
             value: $request->locale()->value,
             minutes: self::REMEMBER_MINUTES,
-            // Unencrypted so the guest app can read its own current
-            // language; see bootstrap/app.php, where it is excepted alongside
-            // the appearance cookie for the same reason.
-            httpOnly: false,
+            // HttpOnly: nothing in the browser reads it. The guest app takes
+            // its current language from the `locale` shared prop
+            // (HandleGuestAppRequests), and only SetLocale reads the cookie.
+            httpOnly: true,
         ));
     }
 }

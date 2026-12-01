@@ -143,4 +143,17 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    /*
+    |--------------------------------------------------------------------------
+    | Content Security Policy
+    |--------------------------------------------------------------------------
+    |
+    | AddSecurityHeaders sends a nonce-based policy on every response. With
+    | report_only on, the browser reports what it would have blocked and
+    | blocks nothing: the way to try a policy change on staging first.
+    |
+    */
+
+    'csp_report_only' => (bool) env('CSP_REPORT_ONLY', false),
+
 ];
