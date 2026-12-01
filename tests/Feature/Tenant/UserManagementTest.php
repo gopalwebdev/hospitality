@@ -107,7 +107,7 @@ it('answers not found for a user of another tenant', function (): void {
 
     // Not 403: a tenant must not learn that an account exists elsewhere.
     $this->actingAs($owner)
-        ->get("http://t1.hospitality.test/dashboard/users/{$stranger->getKey()}/edit")
+        ->get("http://t1.hospitality.test/dashboard/users/{$stranger->id}/edit")
         ->assertNotFound();
 });
 
@@ -133,7 +133,7 @@ it('creates an account and puts it on this tenant roster', function (): void {
     $created = User::query()->withEmail('priya@example.com')->sole();
 
     expect($created->name)->toBe('Priya')
-        ->and($created->tenants->pluck('id')->all())->toBe([$tenant->getKey()])
+        ->and($created->tenants->pluck('id')->all())->toBe([$tenant->id])
         ->and($created->hasRole(RoleEnum::Staff->value))->toBeTrue()
         ->and($created->isAdmin())->toBeFalse();
 });
@@ -252,7 +252,7 @@ it('changes the roles of someone who staffs only this tenant', function (): void
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(EditUser::class, ['record' => $member->getKey()])
+    Livewire::test(EditUser::class, ['record' => $member->id])
         ->assertFormSet(['roles' => [RoleEnum::Staff->value]])
         ->fillForm(['roles' => [RoleEnum::Owner->value]])
         ->call('save')
@@ -266,12 +266,12 @@ it('leaves the roles of someone who staffs two tenants alone', function (): void
     $other = Tenant::factory()->create();
 
     $member = User::factory()->create();
-    $member->tenants()->attach([$tenant->getKey(), $other->getKey()]);
+    $member->tenants()->attach([$tenant->id, $other->id]);
     $member->assignRole(RoleEnum::Staff->value);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(EditUser::class, ['record' => $member->getKey()])
+    Livewire::test(EditUser::class, ['record' => $member->id])
         ->fillForm(['name' => 'Renamed'])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -354,7 +354,7 @@ it('does not count someone against their own limit while re-saving their roles',
     // The tenant already has its one allowed owner — the person entering
     // the panel — so re-saving that same owner's own roles must not be
     // refused as though it were a second one.
-    Livewire::test(EditUser::class, ['record' => $owner->getKey()])
+    Livewire::test(EditUser::class, ['record' => $owner->id])
         ->fillForm(['roles' => [RoleEnum::Owner->value]])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -373,7 +373,7 @@ it('removes someone from the tenant without deleting their account', function ()
     $other = Tenant::factory()->create();
 
     $member = User::factory()->create();
-    $member->tenants()->attach([$tenant->getKey(), $other->getKey()]);
+    $member->tenants()->attach([$tenant->id, $other->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
@@ -384,11 +384,11 @@ it('removes someone from the tenant without deleting their account', function ()
     // the account survives outside the tenant it was removed from.
     $stillExists = User::query()
         ->withoutGlobalScope(Filament::getTenancyScopeName())
-        ->whereKey($member->getKey())
+        ->whereKey($member->id)
         ->exists();
 
     expect($stillExists)->toBeTrue()
-        ->and($member->refresh()->tenants->pluck('id')->all())->toBe([$other->getKey()]);
+        ->and($member->refresh()->tenants->pluck('id')->all())->toBe([$other->id]);
 });
 
 it('leaves someone removed from their last tenant with no panel to enter', function (): void {
@@ -402,7 +402,7 @@ it('leaves someone removed from their last tenant with no panel to enter', funct
     Livewire::test(ListUsers::class)
         ->callTableAction('removeFromTenant', $member);
 
-    expect($member->refresh()->canAccessPanel(filament()->getPanel(FilamentPanel::Tenant->value)))->toBeFalse();
+    expect($member->refresh()->canAccessPanel(panelOf(FilamentPanel::Tenant)))->toBeFalse();
 });
 
 it('never lets someone remove themselves', function (): void {

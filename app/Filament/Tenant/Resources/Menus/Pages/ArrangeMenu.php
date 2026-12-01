@@ -161,7 +161,7 @@ class ArrangeMenu extends Page implements HasTable
      */
     protected function authorizeAccess(): void
     {
-        abort_unless(static::getResource()::canView($this->getRecord()), 403);
+        abort_unless(MenuResource::canView($this->getRecord()), 403);
     }
 
     private function menu(): Menu

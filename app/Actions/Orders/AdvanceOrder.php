@@ -49,7 +49,8 @@ final readonly class AdvanceOrder
             $locked->update(['status' => $next]);
 
             // The instance the page redraws from has to say so too.
-            $order->setAttribute('status', $next)->syncOriginalAttribute('status');
+            $order->setAttribute('status', $next);
+            $order->syncOriginalAttribute('status');
 
             return $next;
         });

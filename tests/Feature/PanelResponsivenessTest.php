@@ -47,7 +47,7 @@ it('keeps the view that gated a panel by width deleted', function (): void {
     // Named rather than only asserted through the rendered page: someone
     // restoring the file would otherwise have to also re-hang the render hook
     // before anything here failed.
-    expect(view()->exists('filament.desktop-only'))->toBeFalse();
+    expect(file_exists(resource_path('views/filament/desktop-only.blade.php')))->toBeFalse();
 });
 
 it('still lets a phone install the panel it can now open', function (): void {

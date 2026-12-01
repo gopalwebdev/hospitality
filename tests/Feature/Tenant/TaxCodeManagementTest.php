@@ -52,7 +52,7 @@ it('stamps a code a tenant adds with that tenant, so it never joins the catalogu
     $code = TaxCode::query()->where('code', '996311')->sole();
 
     // Basis points, like every rate here, converted in TaxCodeForm and nowhere else.
-    expect($code->tenant_id)->toBe($tenant->getKey())
+    expect($code->tenant_id)->toBe($tenant->id)
         ->and($code->tax_rate)->toBe(1800)
         ->and($code->isFromCatalogue())->toBeFalse();
 });

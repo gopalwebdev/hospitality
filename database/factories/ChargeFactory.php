@@ -88,7 +88,7 @@ class ChargeFactory extends Factory
                 'tenant_id' => $menu->tenant_id,
             ])
             ->afterCreating(fn (Charge $charge) => $charge->menus()->attach(
-                array_map(static fn (Menu $each): int => $each->getKey(), $menus),
+                array_map(static fn (Menu $each): int => $each->id, $menus),
             ));
     }
 

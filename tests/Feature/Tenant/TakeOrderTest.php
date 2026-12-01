@@ -25,6 +25,7 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
+use Illuminate\Support\Facades\Date;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -53,7 +54,7 @@ function counterFor(int $taxRate = 500): array
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, $taxRate);
 
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     return [$tenant, $menu, $category];
@@ -65,8 +66,8 @@ function counterFor(int $taxRate = 500): array
 function runningOrderAt(Tenant $tenant, Location $location, OrderStatus $status = OrderStatus::Placed): Order
 {
     return Order::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'location_id' => $location->getKey(),
+        'tenant_id' => $tenant->id,
+        'location_id' => $location->id,
         'location_name' => ['en' => $location->name],
         'status' => $status,
         'subtotal' => 26000,
@@ -102,14 +103,14 @@ it('prices the basket to the rupee the guest app would have shown', function ():
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     $page = Livewire::test(TakeOrder::class)
-        ->call('addTile', 'item', $item->getKey())
-        ->call('increment', 'item:'.$item->getKey());
+        ->call('addTile', 'item', $item->id)
+        ->call('increment', 'item:'.$item->id);
 
     // What the guest's own phone would have been told, for the very same lines.
     $guest = app(PriceBasket::class)($tenant, $menu, [[
-        'key' => 'item:'.$item->getKey(),
+        'key' => 'item:'.$item->id,
         'type' => PriceBasket::ITEM,
-        'id' => $item->getKey(),
+        'id' => $item->id,
         'quantity' => 2,
         'choices' => [],
     ]]);
@@ -119,8 +120,8 @@ it('prices the basket to the rupee the guest app would have shown', function ():
         ->assertSee('₹99.00');       // 18% GST on both
 
     expect($guest['total'])->toBe(64900)
-        ->and($page->instance()->priced()['total'])->toBe($guest['total'])
-        ->and($page->instance()->priced()['tax'])->toBe($guest['tax']);
+        ->and(componentOf($page, TakeOrder::class)->priced()['total'])->toBe($guest['total'])
+        ->and(componentOf($page, TakeOrder::class)->priced()['tax'])->toBe($guest['tax']);
 });
 
 it('adds an item with its add-ons, and keeps two different sets of choices apart', function (): void {
@@ -132,26 +133,26 @@ it('adds an item with its add-ons, and keeps two different sets of choices apart
     $hot = MenuAddOnOption::factory()->inGroup($group)->create(['name' => ['en' => 'Hot'], 'price' => 5000]);
 
     MenuItemAddOnGroup::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'menu_item_id' => $item->getKey(),
-        'menu_add_on_group_id' => $group->getKey(),
+        'tenant_id' => $tenant->id,
+        'menu_item_id' => $item->id,
+        'menu_add_on_group_id' => $group->id,
     ]);
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     $page = Livewire::test(TakeOrder::class)
         ->callAction(
-            TestAction::make('customiseAction')->arguments(['item' => $item->getKey()]),
-            ['quantity' => 1, 'group_'.$group->getKey() => $mild->getKey()],
+            TestAction::make('customiseAction')->arguments(['item' => $item->id]),
+            ['quantity' => 1, 'group_'.$group->id => $mild->id],
         )
         ->callAction(
-            TestAction::make('customiseAction')->arguments(['item' => $item->getKey()]),
-            ['quantity' => 1, 'group_'.$group->getKey() => $hot->getKey()],
+            TestAction::make('customiseAction')->arguments(['item' => $item->id]),
+            ['quantity' => 1, 'group_'.$group->id => $hot->id],
         );
 
     // Mild and Hot are two lines of the same item, not one line of two.
     expect($page->get('lines'))->toHaveCount(2)
-        ->and($page->instance()->priced()['subtotal'])->toBe(25000 + 30000);
+        ->and(componentOf($page, TakeOrder::class)->priced()['subtotal'])->toBe(25000 + 30000);
 
     $page->assertSee('Mild')->assertSee('Hot');
 });
@@ -159,16 +160,16 @@ it('adds an item with its add-ons, and keeps two different sets of choices apart
 it('steps a line up and down, and takes it out at nothing', function (): void {
     [$tenant, , $category] = counterFor();
     $item = MenuItem::factory()->inCategory($category)->create(['price' => 10000]);
-    $key = 'item:'.$item->getKey();
+    $key = 'item:'.$item->id;
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     $page = Livewire::test(TakeOrder::class)
-        ->call('addTile', 'item', $item->getKey())
+        ->call('addTile', 'item', $item->id)
         ->call('increment', $key)
         ->call('increment', $key);
 
-    expect($page->get('lines')[0]['quantity'])->toBe(3);
+    expect(data_get($page->get('lines'), '0.quantity'))->toBe(3);
 
     $page->call('decrement', $key)
         ->call('decrement', $key)
@@ -185,20 +186,20 @@ it('places the order where it was told to, and takes what it needs from stock', 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     Livewire::test(TakeOrder::class)
-        ->set('data.location_id', $room->getKey())
+        ->set('data.location_id', $room->id)
         ->set('data.settlement', OrderSettlement::PayNow->value)
         ->set('data.note', 'No onions')
-        ->call('addTile', 'item', $item->getKey())
-        ->call('increment', 'item:'.$item->getKey())
+        ->call('addTile', 'item', $item->id)
+        ->call('increment', 'item:'.$item->id)
         ->call('placeOrder')
         // Staff stay at the counter, ready for the next one — there is no
         // order page to be sent to any more.
-        ->assertNoRedirect()
-        ->assertSet('lines', []);
+        ->assertSet('lines', [])
+        ->assertNoRedirect();
 
     $order = Order::query()->latest('id')->firstOrFail();
 
-    expect($order->location_id)->toBe($room->getKey())
+    expect($order->location_id)->toBe($room->id)
         ->and($order->location_name)->toBe('Room 204')
         ->and($order->settlement)->toBe(OrderSettlement::PayNow)
         ->and($order->note)->toBe('No onions')
@@ -215,7 +216,7 @@ it('names where an order goes in free text when nothing was picked', function ()
 
     Livewire::test(TakeOrder::class)
         ->set('data.location_label', 'Table by the window')
-        ->call('addTile', 'item', $item->getKey())
+        ->call('addTile', 'item', $item->id)
         ->call('placeOrder');
 
     expect(Order::query()->latest('id')->firstOrFail()->location_name)->toBe('Table by the window');
@@ -228,7 +229,7 @@ it('takes an order past closing, and says so on the page', function (): void {
     // Shut every day: a guest's phone would be refused with StoreClosed.
     foreach (Weekday::cases() as $weekday) {
         TenantOpeningHour::factory()->create([
-            'tenant_id' => $tenant->getKey(),
+            'tenant_id' => $tenant->id,
             'weekday' => $weekday,
             'is_closed' => true,
             'opens_at' => null,
@@ -240,7 +241,7 @@ it('takes an order past closing, and says so on the page', function (): void {
 
     Livewire::test(TakeOrder::class)
         ->assertSee('Outside opening hours')
-        ->call('addTile', 'item', $item->getKey())
+        ->call('addTile', 'item', $item->id)
         ->call('placeOrder')
         ->assertNoRedirect();
 
@@ -254,8 +255,8 @@ it('refuses an order asking for more than is left, and writes nothing', function
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     $page = Livewire::test(TakeOrder::class)
-        ->call('addTile', 'item', $item->getKey())
-        ->call('increment', 'item:'.$item->getKey());
+        ->call('addTile', 'item', $item->id)
+        ->call('increment', 'item:'.$item->id);
 
     // Somebody else takes the last one between the pricing and the button.
     $item->forceFill(['stock_quantity' => 0])->saveQuietly();
@@ -273,15 +274,15 @@ it('stops adding an item at the tenant\'s own cap on it', function (): void {
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     Livewire::test(TakeOrder::class)
-        ->call('addTile', 'item', $item->getKey())
-        ->call('increment', 'item:'.$item->getKey())
+        ->call('addTile', 'item', $item->id)
+        ->call('increment', 'item:'.$item->id)
         // Greyed rather than hidden: a missing button reads as sold out.
         ->assertSee('Limit reached');
 });
 
 it('empties the basket when the menu is switched', function (): void {
     [$tenant, $menu, $category] = counterFor();
-    $other = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $other = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $item = MenuItem::factory()->inCategory($category)->create(['price' => 10000]);
 
     enterTenantPanel($tenant, RoleEnum::Staff);
@@ -289,12 +290,12 @@ it('empties the basket when the menu is switched', function (): void {
     // The page opens on whichever menu sorts first by name, so the one the
     // item is actually on is chosen rather than assumed.
     $page = Livewire::test(TakeOrder::class)
-        ->set('data.menu_id', $menu->getKey())
-        ->call('addTile', 'item', $item->getKey());
+        ->set('data.menu_id', $menu->id)
+        ->call('addTile', 'item', $item->id);
 
     expect($page->get('lines'))->toHaveCount(1);
 
-    $page->set('data.menu_id', $other->getKey());
+    $page->set('data.menu_id', $other->id);
 
     expect($page->get('lines'))->toBe([]);
 });
@@ -305,11 +306,11 @@ it('opens on the place a link named', function (): void {
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $page = Livewire::withQueryParams(['location' => $room->getKey()])->test(TakeOrder::class);
+    $page = Livewire::withQueryParams(['location' => $room->id])->test(TakeOrder::class);
 
     // Taking an order is one page now, so the place is a field on it rather
     // than a screen in front of it — but `?location=` still opens on one.
-    expect((int) $page->get('data.location_id'))->toBe($room->getKey());
+    expect($page->get('data.location_id'))->toEqual($room->id);
 });
 
 it('ignores a location belonging to somebody else', function (): void {
@@ -318,7 +319,7 @@ it('ignores a location belonging to somebody else', function (): void {
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $page = Livewire::withQueryParams(['location' => $theirs->getKey()])->test(TakeOrder::class);
+    $page = Livewire::withQueryParams(['location' => $theirs->id])->test(TakeOrder::class);
 
     expect($page->get('data.location_id'))->toBeNull();
 });
@@ -375,10 +376,10 @@ it('offers every place as one grouped, searchable field', function (): void {
     // with Places gone the argument for it went too, so taking an order is
     // one page and the place is a field on it. Grouped by kind, and the
     // card is on screen from the start.
-    expect($page->instance()->locationOptions())->toHaveKeys(['Room', 'Area'])
+    expect(componentOf($page, TakeOrder::class)->locationOptions())->toHaveKeys(['Room', 'Area'])
         // The code is on the label only where the name does not already
         // carry it, so this one reads "Room 101" rather than "Room 101 · 101".
-        ->and($page->instance()->locationOptions()['Room'])->toBe([$room->getKey() => 'Room 101']);
+        ->and(componentOf($page, TakeOrder::class)->locationOptions()['Room'])->toBe([$room->id => 'Room 101']);
 
     $page->assertSee('Masala Dosa');
 });
@@ -388,8 +389,8 @@ it('shows what is already running at a location once it is picked', function ():
     MenuItem::factory()->inCategory($category)->create(['name' => ['en' => 'Masala Dosa']]);
 
     $running = Order::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'location_id' => $room->getKey(),
+        'tenant_id' => $tenant->id,
+        'location_id' => $room->id,
         'status' => OrderStatus::Placed,
         'subtotal' => 26000,
         'tax' => 0,
@@ -402,7 +403,7 @@ it('shows what is already running at a location once it is picked', function ():
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     Livewire::test(TakeOrder::class)
-        ->set('data.location_id', $room->getKey())
+        ->set('data.location_id', $room->id)
         ->assertSee('Room 204')
         ->assertSee('Orders here today')
         ->assertSee($running->reference())
@@ -429,7 +430,7 @@ it('lists everything a place has taken today, whatever state each is in', functi
     // listed too, with its status beside it. Leaving it out answered "what
     // still needs work", which is a different question.
     Livewire::test(TakeOrder::class)
-        ->set('data.location_id', $room->getKey())
+        ->set('data.location_id', $room->id)
         ->assertSee('Orders here today')
         ->assertSee($waiting->reference())
         ->assertSee($cooking->reference())
@@ -451,7 +452,7 @@ it('offers no dead controls on an order there is nothing left to do to', functio
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     $html = (string) Livewire::test(TakeOrder::class)
-        ->set('data.location_id', $room->getKey())
+        ->set('data.location_id', $room->id)
         ->assertSee($done->reference())
         ->html();
 
@@ -480,7 +481,7 @@ it('says so plainly when a place has taken nothing today', function (): void {
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     Livewire::test(TakeOrder::class)
-        ->set('data.location_id', $room->getKey())
+        ->set('data.location_id', $room->id)
         ->assertSee('Nothing ordered here today.');
 });
 
@@ -496,7 +497,7 @@ it('lets staff name somewhere that is not one of the rows', function (): void {
     Livewire::test(TakeOrder::class)
         ->set('data.location_id')
         ->set('data.location_label', 'Terrace, far table')
-        ->call('addTile', 'item', $item->getKey())
+        ->call('addTile', 'item', $item->id)
         ->call('placeOrder');
 
     $order = Order::query()->latest('id')->firstOrFail();
@@ -514,9 +515,9 @@ it('keeps the basket when the place is changed', function (): void {
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     $page = Livewire::test(TakeOrder::class)
-        ->set('data.location_id', $room->getKey())
-        ->call('addTile', 'item', $item->getKey())
-        ->set('data.location_id', $other->getKey());
+        ->set('data.location_id', $room->id)
+        ->call('addTile', 'item', $item->id)
+        ->set('data.location_id', $other->id);
 
     // Changing their mind about the table is not changing their mind about
     // the order.
@@ -529,12 +530,12 @@ it("never offers another tenant's place", function (): void {
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $offered = collect(Livewire::test(TakeOrder::class)->instance()->locationOptions())
+    $offered = collect(componentOf(Livewire::test(TakeOrder::class), TakeOrder::class)->locationOptions())
         ->flatMap(static fn (array $group): array => array_keys($group))
         ->all();
 
-    expect($offered)->toContain($ours->getKey())
-        ->and($offered)->not->toContain($theirs->getKey());
+    expect($offered)->toContain($ours->id)
+        ->and($offered)->not->toContain($theirs->id);
 });
 it('skips the question for a tenant with no locations at all', function (): void {
     [$tenant, , $category] = counterFor();
@@ -555,8 +556,8 @@ it('reads one of the running orders in a modal, without leaving the counter', fu
     MenuItem::factory()->inCategory($category)->create(['name' => ['en' => 'Masala Dosa'], 'price' => 12500]);
 
     $running = Order::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'location_id' => $room->getKey(),
+        'tenant_id' => $tenant->id,
+        'location_id' => $room->id,
         // The order keeps its own copy of where it went, so the factory's is
         // set too rather than inferred from the location it names.
         'location_name' => ['en' => 'Room 204'],
@@ -572,11 +573,10 @@ it('reads one of the running orders in a modal, without leaving the counter', fu
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     $page = Livewire::test(TakeOrder::class)
-        ->set('data.location_id', $room->getKey())
-        ->mountAction(TestAction::make('viewOrder')->arguments(['order' => $running->getKey()]));
+        ->set('data.location_id', $room->id)
+        ->mountAction(TestAction::make('viewOrder')->arguments(['order' => $running->id]));
 
-    $html = (string) collect($page->effects['partials'] ?? [])
-        ->first(fn (mixed $partial, string $key): bool => str_starts_with($key, 'action-modals'));
+    $html = actionModalHtml($page);
 
     expect($html)->toContain('Order '.$running->reference())
         ->and($html)->toContain('Room 204');
@@ -604,10 +604,8 @@ it('links on to every order a place has taken, with the list already filtered', 
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $url = Livewire::test(TakeOrder::class)
-        ->set('data.location_id', $room->getKey())
-        ->instance()
-        ->ordersHereUrl($room);
+    $url = componentOf(Livewire::test(TakeOrder::class)
+        ->set('data.location_id', $room->id), TakeOrder::class)->ordersHereUrl($room);
 
     parse_str((string) parse_url($url, PHP_URL_QUERY), $parameters);
 
@@ -632,9 +630,9 @@ it('takes an order at a place and then changes it, without leaving the counter',
     enterTenantPanel($tenant, RoleEnum::Staff);
 
     // Take one, the way a member of staff who pressed the room would.
-    Livewire::withQueryParams(['location' => $room->getKey()])
+    Livewire::withQueryParams(['location' => $room->id])
         ->test(TakeOrder::class)
-        ->call('addTile', 'item', $dosa->getKey())
+        ->call('addTile', 'item', $dosa->id)
         ->call('placeOrder')
         ->assertSet('lines', [])
         // It lands in "already running here" a line below, which is what
@@ -643,15 +641,15 @@ it('takes an order at a place and then changes it, without leaving the counter',
 
     $order = Order::query()->latest('id')->firstOrFail();
 
-    expect($order->location_id)->toBe($room->getKey())
+    expect($order->location_id)->toBe($room->id)
         ->and($order->status)->toBe(OrderStatus::Placed)
         ->and($order->total)->toBe(12000);
 
     // Change it: the Change button is a link back here with the order loaded.
-    Livewire::withQueryParams(['order' => $order->getKey()])
+    Livewire::withQueryParams(['order' => $order->id])
         ->test(TakeOrder::class)
         ->assertSee('Masala Dosa')
-        ->call('addTile', 'item', $vada->getKey())
+        ->call('addTile', 'item', $vada->id)
         ->call('placeOrder')
         ->assertRedirect(OrderResource::getUrl('index'));
 
@@ -670,7 +668,7 @@ it('refuses to change an order the kitchen has taken, from the counter too', fun
 
     // "If not preparing": the kitchen has this one, so the link opens a new
     // order at that room rather than silently editing something being made.
-    Livewire::withQueryParams(['order' => $accepted->getKey()])
+    Livewire::withQueryParams(['order' => $accepted->id])
         ->test(TakeOrder::class)
         ->assertSet('orderId', null);
 });
@@ -683,7 +681,7 @@ it('offers every tile the same icon button, whether or not it has add-ons', func
 
     // "Choose" was a worded button beside a plain round Add, so two tiles
     // side by side ended in controls of different widths.
-    $customise = Livewire::test(TakeOrder::class)->instance()->customiseAction();
+    $customise = componentOf(Livewire::test(TakeOrder::class), TakeOrder::class)->customiseAction();
 
     expect($customise->isIconButton())->toBeTrue()
         ->and($plain->exists)->toBeTrue();
@@ -702,7 +700,7 @@ it('keeps Orders lit in the sidebar while an order is being taken', function ():
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $html = (string) $this->get(TakeOrder::getUrl().'?location='.$room->getKey())
+    $html = (string) $this->get(TakeOrder::getUrl().'?location='.$room->id)
         ->assertOk()
         ->getContent();
 
@@ -721,7 +719,7 @@ it('draws no page heading, and puts Back at the top left of the page itself', fu
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $html = (string) $this->get(TakeOrder::getUrl().'?location='.$room->getKey())
+    $html = (string) $this->get(TakeOrder::getUrl().'?location='.$room->id)
         ->assertOk()
         ->getContent();
 
@@ -749,12 +747,12 @@ it('counts and lists the same orders: today\'s, and no others', function (): voi
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $page = Livewire::test(TakeOrder::class)->set('data.location_id', $room->getKey());
+    $page = Livewire::test(TakeOrder::class)->set('data.location_id', $room->id);
 
-    expect($page->instance()->ordersHere()->pluck('id')->all())->toBe([$today->getKey()])
+    expect(componentOf($page, TakeOrder::class)->ordersHere()->pluck('id')->all())->toBe([$today->id])
         // The heading reads the very figure the card draws, so the two
         // cannot disagree again.
-        ->and($page->instance()->openOrdersHereCount())->toBe(1);
+        ->and(componentOf($page, TakeOrder::class)->openOrdersHereCount())->toBe(1);
 
     $page->assertSee($today->reference())
         ->assertDontSee($yesterday->reference())
@@ -776,12 +774,12 @@ it('puts the still-open orders first, so the cap only ever cuts finished ones', 
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $page = Livewire::test(TakeOrder::class)->set('data.location_id', $room->getKey());
+    $page = Livewire::test(TakeOrder::class)->set('data.location_id', $room->id);
 
     // Newest-first alone would have pushed the one order somebody is standing
     // there asking about off the end of a capped list.
-    expect($page->instance()->ordersHere()->first()?->getKey())->toBe($waiting->getKey())
-        ->and($page->instance()->hasMoreOrdersHere())->toBeTrue();
+    expect(componentOf($page, TakeOrder::class)->ordersHere()->first()?->id)->toBe($waiting->id)
+        ->and(componentOf($page, TakeOrder::class)->hasMoreOrdersHere())->toBeTrue();
 
     $page->assertSee($waiting->reference())
         ->assertSee('See every order here');

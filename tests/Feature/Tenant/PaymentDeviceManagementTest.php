@@ -42,7 +42,7 @@ it('creates a card machine on the tenant in the panel', function (): void {
 
     $device = PaymentDevice::query()->withoutGlobalScopes()->sole();
 
-    expect($device->tenant_id)->toBe($tenant->getKey())
+    expect($device->tenant_id)->toBe($tenant->id)
         ->and($device->kind)->toBe(PaymentDeviceKind::CardMachine)
         ->and($device->name)->toBe('Counter machine 1')
         ->and($device->identifier)->toBe('TERM-0099');
@@ -55,21 +55,21 @@ it('offers a method only the devices it can actually go through', function (): v
 
     $forCard = PaymentDevice::query()
         ->withoutGlobalScopes()
-        ->where('tenant_id', $tenant->getKey())
+        ->where('tenant_id', $tenant->id)
         ->forMethod(PaymentMethod::CreditCard)
         ->pluck('id')
         ->all();
 
     $forUpi = PaymentDevice::query()
         ->withoutGlobalScopes()
-        ->where('tenant_id', $tenant->getKey())
+        ->where('tenant_id', $tenant->id)
         ->forMethod(PaymentMethod::Upi)
         ->pluck('id')
         ->all();
 
     // PaymentMethod::deviceKind() is the single place this pairing is stated.
-    expect($forCard)->toBe([$machine->getKey()])
-        ->and($forUpi)->toBe([$qrCode->getKey()])
+    expect($forCard)->toBe([$machine->id])
+        ->and($forUpi)->toBe([$qrCode->id])
         ->and(PaymentMethod::CreditCard->deviceKind())->toBe(PaymentDeviceKind::CardMachine)
         ->and(PaymentMethod::Upi->deviceKind())->toBe(PaymentDeviceKind::QrCode);
 });
@@ -96,7 +96,7 @@ it('drags devices into the order staff read them', function (): void {
     // reorderTable() short-circuits on the reorder() policy method, so calling
     // it for real is the only thing that proves the drag works.
     Livewire::test(ListPaymentDevices::class)
-        ->call('reorderTable', [$second->getKey(), $first->getKey()]);
+        ->call('reorderTable', [$second->id, $first->id]);
 
     expect($first->fresh()?->position)->toBe(2)
         ->and($second->fresh()?->position)->toBe(1);

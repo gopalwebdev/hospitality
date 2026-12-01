@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Notifications\SignInCodeNotification;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
  * Issues a fresh sign-in code for a user and delivers it.
@@ -30,7 +31,7 @@ class SendOneTimePassword
 
         $oneTimePassword = $user->oneTimePasswords()->create([
             'code_hash' => Hash::make($code),
-            'expires_at' => now()->addMinutes((int) config('otp.ttl')),
+            'expires_at' => now()->addMinutes(config()->integer('otp.ttl')),
         ]);
 
         $this->deliver($user, $oneTimePassword, $code);
@@ -43,7 +44,7 @@ class SendOneTimePassword
      */
     private function generateCode(): string
     {
-        $length = (int) config('otp.length');
+        $length = config()->integer('otp.length');
 
         return str_pad(
             (string) random_int(0, (10 ** $length) - 1),
@@ -58,13 +59,20 @@ class SendOneTimePassword
      */
     private function deliver(User $user, OneTimePassword $oneTimePassword, string $code): void
     {
-        $user->notify(new SignInCodeNotification($code, (int) config('otp.ttl')));
+        try {
+            $user->notify(new SignInCodeNotification($code, config()->integer('otp.ttl')));
+        } catch (TransportExceptionInterface $exception) {
+            // Nobody received this code, so it must not be resumable.
+            $oneTimePassword->forceFill(['consumed_at' => now()])->save();
+
+            throw $exception;
+        }
 
         if (! config('otp.log_codes')) {
             return;
         }
 
-        Log::channel((string) config('otp.log_channel'))->info('Sign-in code issued.', [
+        Log::channel(config()->string('otp.log_channel'))->info('Sign-in code issued.', [
             'user_id' => $user->getKey(),
             'email' => $user->email,
             'code' => $code,

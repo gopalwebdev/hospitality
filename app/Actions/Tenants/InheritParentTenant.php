@@ -44,7 +44,7 @@ class InheritParentTenant
         }
 
         throw_if(
-            (int) $parentTenantId !== (int) $tenantId,
+            ! is_numeric($parentTenantId) || ! is_numeric($tenantId) || (int) $parentTenantId !== (int) $tenantId,
             LogicException::class,
             sprintf('A %s cannot belong to another tenant\'s %s.', class_basename($child), class_basename($parent)),
         );

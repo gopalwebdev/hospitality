@@ -44,6 +44,26 @@ use Illuminate\Database\Seeder;
  *
  * The owner address uses plus-addressing so every tenant gets a distinct
  * account while the sign-in codes all land in the same real inbox.
+ *
+ * @phpstan-type SeedItem array{
+ *     name: array<string, string>,
+ *     price: int,
+ *     original_price?: int|null,
+ *     kind?: MenuItemKind,
+ *     diets?: list<Diet>|null,
+ *     availability?: ItemAvailability,
+ *     max_per_order?: int|null,
+ *     stock_quantity?: int|null,
+ *     is_featured?: bool,
+ *     featured_position?: int,
+ *     tax_rate?: int|null,
+ *     hsn_sac_code?: string|null,
+ * }
+ * @phpstan-type SeedSection array{
+ *     name: array<string, string>,
+ *     items?: list<SeedItem>,
+ *     sub_categories?: list<array{name: array<string, string>, items: list<SeedItem>}>,
+ * }
  */
 class TenantSeeder extends Seeder
 {
@@ -158,7 +178,7 @@ class TenantSeeder extends Seeder
      * on one card, sitting mid-card on another, closing a third. See
      * `seedRails()`.
      *
-     * @var array<string, array{name: array<string, string>, sections: list<array<string, mixed>>, combos?: bool, available_from?: string, available_until?: string, rails: list<array{type: MenuRailType, position: int}>}>
+     * @var array<string, array{name: array<string, string>, sections: list<SeedSection>, combos?: bool, available_from?: string, available_until?: string, rails: list<array{type: MenuRailType, position: int}>}>
      */
     public const array CARDS = [
         'main' => [
@@ -1230,7 +1250,7 @@ class TenantSeeder extends Seeder
         $menus = [];
 
         foreach ($cards as $key) {
-            $card = self::CARDS[$key];
+            $card = $this->card($key);
 
             $menu = $this->firstOrCreateByEnglishName(
                 Menu::query()->where('tenant_id', $tenant->getKey()),
@@ -1297,7 +1317,7 @@ class TenantSeeder extends Seeder
             );
 
             $charge->menus()->sync(array_values(array_map(
-                static fn (string $card): int => $menus[$card]->getKey(),
+                static fn (string $card): int => $menus[$card]->id,
                 array_filter($limitedTo, static fn (string $card): bool => isset($menus[$card])),
             )));
         }
@@ -1371,9 +1391,24 @@ class TenantSeeder extends Seeder
     }
 
     /**
+     * One card from CARDS, by the name TENANTS uses for it.
+     *
+     * Read through static:: on purpose: PHPStan types self::CARDS by its
+     * literal value, every card at once, and loses the shape the constant
+     * documents; static::CARDS is typed by that @var, which PHPStan in turn
+     * checks the data against.
+     *
+     * @return array{name: array<string, string>, sections: list<SeedSection>, combos?: bool, available_from?: string, available_until?: string, rails: list<array{type: MenuRailType, position: int}>}
+     */
+    private function card(string $key): array
+    {
+        return static::CARDS[$key];
+    }
+
+    /**
      * One menu's categories and the items in each.
      *
-     * @param  list<array<string, mixed>>  $card
+     * @param  list<SeedSection>  $card
      */
     private function seedCard(Tenant $tenant, Menu $menu, array $card): void
     {
@@ -1439,7 +1474,7 @@ class TenantSeeder extends Seeder
      * kind that carries a diet mark; a card marks one Goods or Service instead,
      * and both of those go without one.
      *
-     * @param  array<string, mixed>  $item
+     * @param  SeedItem  $item
      */
     private function seedItem(
         Tenant $tenant,
@@ -1537,7 +1572,9 @@ class TenantSeeder extends Seeder
                         'position' => $position,
                         // Null follows the group's own maximum; only the item
                         // named in item_max_picks caps it tighter.
-                        'max_picks' => $itemMaxPicks[$item->getTranslation('name', Locale::English->value)] ?? null,
+                        'max_picks' => is_string($englishName = $item->getTranslation('name', Locale::English->value))
+                            ? $itemMaxPicks[$englishName] ?? null
+                            : null,
                     ],
                 );
             }
@@ -1575,7 +1612,7 @@ class TenantSeeder extends Seeder
             foreach ($definition['contents'] as $contentPosition => $content) {
                 $item = MenuItem::query()
                     ->where('tenant_id', $tenant->getKey())
-                    ->onMenu($menu->getKey())
+                    ->onMenu($menu->id)
                     ->where('name->'.Locale::English->value, $content['name'][Locale::English->value])
                     ->first();
 
@@ -1613,12 +1650,7 @@ class TenantSeeder extends Seeder
      * anything a guest would notice; it is simply one this seeder leaves for
      * `ApplyMenuArrangement` to write the first time someone drags it.
      *
-     * Loosely typed like every other CARDS-shaped parameter here
-     * (`seedCard()`, `seedCategory()`): CARDS is looked up by a variable key
-     * (`self::CARDS[$key]`), which is as far as static analysis can follow
-     * the precise shape documented on the constant itself.
-     *
-     * @param  list<array<string, mixed>>  $rails  each a MenuRailType and the position to place it at
+     * @param  list<array{type: MenuRailType, position: int}>  $rails  each a MenuRailType and the position to place it at
      */
     private function seedRails(Tenant $tenant, Menu $menu, array $rails): void
     {

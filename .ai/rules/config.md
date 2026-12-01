@@ -58,3 +58,7 @@ There is no `config/nightwatch.php`; the package is driven entirely by environme
 `php artisan nightwatch:status` is the health check and exits non-zero on error. Locally it reports `Unable to connect to tcp://127.0.0.1:2407 (Connection refused)`, which is expected, not a fault.
 
 On Octane: the Nightwatch docs say nothing about Octane, FrankenPHP, Swoole or RoadRunner — there is no page for it. Verified by hand that the app boots and serves under `octane:start --server=frankenphp` with the package installed. Treat deeper Octane interaction as unverified rather than supported.
+
+## Tenant uploads live on `filesystems.uploads`, never on a hard-coded disk
+Home tile pictures and PDFs are written by `HomeTileForm` / `TilesRelationManager` and served by `Guest\TileController` through `config('filesystems.uploads')` (`UPLOADS_DISK`, falling back to `FILESYSTEM_DISK`, then `local`). It must be a **private** disk: the files are reachable only through the route that checks the tenant. On Laravel Cloud the filesystem is ephemeral and per replica, so this has to be the private bucket attached to the environment, which needs `league/flysystem-aws-s3-v3`; left on `local`, every deploy loses every upload and replicas disagree about which files exist. Tests fake `local`, which is the default.
+

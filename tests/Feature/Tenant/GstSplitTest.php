@@ -45,14 +45,14 @@ function taxedTenantWithItem(
 ): array {
     $tenant = Tenant::factory()->create();
 
-    $tenant->settings->update([
+    settingsOf($tenant)->update([
         'cgst_rate' => intdiv($rate, 2),
         'sgst_rate' => $rate - intdiv($rate, 2),
         'is_union_territory' => $isUnionTerritory,
         'prices_include_tax' => $pricesIncludeTax,
     ]);
 
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $item = MenuItem::factory()
         ->inCategory(MenuCategory::factory()->inMenu($menu)->create())
@@ -69,7 +69,7 @@ function orderOneOf(Tenant $tenant, Menu $menu, MenuItem $item): Order
     return app(PlaceOrder::class)(
         $tenant,
         $menu,
-        [['key' => 'k', 'type' => PriceBasket::ITEM, 'id' => $item->getKey(), 'quantity' => 1, 'choices' => []]],
+        [['key' => 'k', 'type' => PriceBasket::ITEM, 'id' => $item->id, 'quantity' => 1, 'choices' => []]],
     );
 }
 
@@ -93,7 +93,7 @@ it('works each half out from its own rate, so an equal rate is an equal amount',
     ['tenant' => $tenant, 'menu' => $menu, 'item' => $item] = taxedTenantWithItem(rate: 1800, price: 1005);
 
     $order = orderOneOf($tenant, $menu, $item);
-    $line = OrderLine::query()->where('order_id', $order->getKey())->sole();
+    $line = OrderLine::query()->where('order_id', $order->id)->sole();
 
     expect($order->cgst)->toBe(90)
         ->and($order->sgst)->toBe(90)
@@ -119,7 +119,7 @@ it('splits a charge evenly on a bill whose prices already carry the tax', functi
     Charge::factory()->ofTenant($tenant)->fixedAmount(5000)->onMenus($menu)->create();
 
     $order = orderOneOf($tenant, $menu, $item);
-    $charge = OrderCharge::query()->where('order_id', $order->getKey())->sole();
+    $charge = OrderCharge::query()->where('order_id', $order->id)->sole();
 
     // 9% of the ₹42.38 the fee is worth before tax, read either way round.
     expect($charge->cgst)->toBe(381)
@@ -142,7 +142,7 @@ it('splits an item\'s own rate rather than the tenant\'s', function (): void {
     );
 
     $order = orderOneOf($tenant, $menu, $item);
-    $line = OrderLine::query()->where('order_id', $order->getKey())->sole();
+    $line = OrderLine::query()->where('order_id', $order->id)->sole();
 
     expect($line->tax_rate)->toBe(1800)
         ->and($line->cgst_rate)->toBe(900)
@@ -172,7 +172,7 @@ it('copies a line\'s own split and its HSN or SAC code onto the order', function
     ['tenant' => $tenant, 'menu' => $menu, 'item' => $item] = taxedTenantWithItem(rate: 1800, price: 20000);
 
     $order = orderOneOf($tenant, $menu, $item);
-    $line = OrderLine::query()->where('order_id', $order->getKey())->sole();
+    $line = OrderLine::query()->where('order_id', $order->id)->sole();
 
     expect($line->tax_rate)->toBe(1800)
         ->and($line->cgst_rate)->toBe(900)
@@ -195,7 +195,7 @@ it('taxes a service charge with the supply rather than after it', function (): v
     Charge::factory()->ofTenant($tenant)->percentage(1000)->onMenus($menu)->create();
 
     $order = orderOneOf($tenant, $menu, $item);
-    $charge = OrderCharge::query()->where('order_id', $order->getKey())->sole();
+    $charge = OrderCharge::query()->where('order_id', $order->id)->sole();
 
     expect($charge->amount)->toBe(1000)
         ->and($charge->tax_rate)->toBe(500)
@@ -221,8 +221,8 @@ it('taxes a charge at its own code\'s rate, distinct from the tenant\'s, and cop
         ->create(['hsn_sac_code' => '996331']);
 
     $order = orderOneOf($tenant, $menu, $item);
-    $charge = OrderCharge::query()->where('order_id', $order->getKey())->sole();
-    $line = OrderLine::query()->where('order_id', $order->getKey())->sole();
+    $charge = OrderCharge::query()->where('order_id', $order->id)->sole();
+    $line = OrderLine::query()->where('order_id', $order->id)->sole();
 
     // 18% of ₹50.00, not the tenant's 5% — and the item still carries its
     // own 5%, unaffected by the charge stating a rate of its own.
@@ -246,13 +246,13 @@ it('never lets "use this one rate for every item" reach a charge', function (): 
     // On the project owner's instruction: this toggle only ever reaches
     // MenuItem/MenuCombo::taxRate(). A charge is its own supply, and one with
     // no code of its own keeps following the tenant's rate whatever this says.
-    $tenant->settings->update(['tax_overrides_item_rates' => true]);
+    settingsOf($tenant)->update(['tax_overrides_item_rates' => true]);
 
     Charge::factory()->ofTenant($tenant)->fixedAmount(5000)->onMenus($menu)->create();
 
     $order = orderOneOf($tenant, $menu, $item);
-    $line = OrderLine::query()->where('order_id', $order->getKey())->sole();
-    $charge = OrderCharge::query()->where('order_id', $order->getKey())->sole();
+    $line = OrderLine::query()->where('order_id', $order->id)->sole();
+    $charge = OrderCharge::query()->where('order_id', $order->id)->sole();
 
     // The toggle reached the item — its own 18% was set aside for the
     // tenant's 5% — and the charge reads the same 5% it always would have:
@@ -270,7 +270,7 @@ it('takes the tax out of a price that already carries it', function (): void {
     );
 
     $order = orderOneOf($tenant, $menu, $item);
-    $line = OrderLine::query()->where('order_id', $order->getKey())->sole();
+    $line = OrderLine::query()->where('order_id', $order->id)->sole();
 
     expect($order->tax)->toBe(500)
         ->and($order->cgst)->toBe(250)

@@ -82,7 +82,7 @@ it('creates a row against the tenant whose panel it is', function (): void {
 
     $row = HomeRow::query()->withoutGlobalScopes()->sole();
 
-    expect($row->tenant_id)->toBe($tenant->getKey())
+    expect($row->tenant_id)->toBe($tenant->id)
         ->and($row->layout)->toBe(HomeRowLayout::Carousel)
         ->and($row->title)->toBe('This month')
         ->and($row->getTranslation('title', Locale::Tamil->value))->toBe('இந்த மாதம்');
@@ -132,13 +132,13 @@ it('orders the rows the way the home screen shows them', function (): void {
 
 it('takes a row\'s tiles with it when it is deleted', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
     $tile = HomeTile::factory()->openingMenu($menu)->inRow($row)->create();
 
     $row->delete();
 
-    expect(HomeTile::query()->withoutGlobalScopes()->whereKey($tile->getKey())->exists())->toBeFalse();
+    expect(HomeTile::query()->withoutGlobalScopes()->whereKey($tile->id)->exists())->toBeFalse();
 });
 
 /*
@@ -155,8 +155,8 @@ it('refuses a tile in another tenant\'s row, even around the form', function ():
     // HomeTileObserver is what makes this an error rather than something a
     // forgotten where() lets through.
     expect(fn () => HomeTile::factory()->create([
-        'tenant_id' => $mine->getKey(),
-        'home_row_id' => $theirRow->getKey(),
+        'tenant_id' => $mine->id,
+        'home_row_id' => $theirRow->id,
     ]))->toThrow(LogicException::class, 'another tenant');
 });
 
@@ -206,12 +206,12 @@ it('refuses a link tile with no address', function (): void {
 
 it('clears a link when a tile stops being one', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
     $tile = HomeTile::factory()->linkingTo('https://example.com')->inRow($row)->create();
 
-    $tile->update(['action' => HomeTileAction::Menu, 'menu_id' => $menu->getKey()]);
+    $tile->update(['action' => HomeTileAction::Menu, 'menu_id' => $menu->id]);
 
     expect($tile->refresh()->url)->toBeNull()
-        ->and($tile->menu_id)->toBe($menu->getKey());
+        ->and($tile->menu_id)->toBe($menu->id);
 });

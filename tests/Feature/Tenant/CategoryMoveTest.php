@@ -9,6 +9,7 @@ use App\Models\MenuItem;
 use App\Models\Tenant;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -27,29 +28,29 @@ beforeEach(function (): void {
 
 it('moves a category onto another menu, items and all', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $category = MenuCategory::factory()->inMenu($lunch)->create(['name' => [Locale::English->value => 'Starters']]);
     $menuItem = MenuItem::factory()->inCategory($category)->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $lunch->getKey()])
-        ->callAction(TestAction::make('moveToMenu')->table('category-'.$category->getKey()), ['menu_id' => $dinner->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $lunch->id])
+        ->callAction(TestAction::make('moveToMenu')->table('category-'.$category->id), ['menu_id' => $dinner->id])
         ->assertHasNoActionErrors();
 
     // The items hang off the category, not off the menu, so they follow
     // without being rewritten.
-    expect($category->refresh()->menu_id)->toBe($dinner->getKey())
-        ->and($menuItem->refresh()->menu_category_id)->toBe($category->getKey())
-        ->and($menuItem->tenant_id)->toBe($tenant->getKey());
+    expect($category->refresh()->menu_id)->toBe($dinner->id)
+        ->and($menuItem->refresh()->menu_category_id)->toBe($category->id)
+        ->and($menuItem->tenant_id)->toBe($tenant->id);
 });
 
 it('refuses a move onto a menu that already has that name', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $moving = MenuCategory::factory()->inMenu($lunch)->create(['name' => [Locale::English->value => 'Starters']]);
     MenuCategory::factory()->inMenu($dinner)->create(['name' => [Locale::English->value => 'Starters']]);
@@ -58,32 +59,32 @@ it('refuses a move onto a menu that already has that name', function (): void {
 
     // Uniqueness is per menu and built on the English name, and nothing but this
     // check refuses a duplicate.
-    Livewire::test(ArrangeMenu::class, ['record' => $lunch->getKey()])
-        ->callAction(TestAction::make('moveToMenu')->table('category-'.$moving->getKey()), ['menu_id' => $dinner->getKey()])
+    Livewire::test(ArrangeMenu::class, ['record' => $lunch->id])
+        ->callAction(TestAction::make('moveToMenu')->table('category-'.$moving->id), ['menu_id' => $dinner->id])
         ->assertHasActionErrors(['menu_id']);
 
-    expect($moving->refresh()->menu_id)->toBe($lunch->getKey());
+    expect($moving->refresh()->menu_id)->toBe($lunch->id);
 });
 
 it('offers only the menus this category is not already on', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $other = Tenant::factory()->create();
-    $theirs = Menu::factory()->create(['tenant_id' => $other->getKey()]);
+    $theirs = Menu::factory()->create(['tenant_id' => $other->id]);
 
     $category = MenuCategory::factory()->inMenu($lunch)->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $lunch->getKey()])
-        ->mountAction(TestAction::make('moveToMenu')->table('category-'.$category->getKey()))
-        ->assertSchemaComponentExists('menu_id', checkComponentUsing: function ($component) use ($lunch, $dinner, $theirs): bool {
+    Livewire::test(ArrangeMenu::class, ['record' => $lunch->id])
+        ->mountAction(TestAction::make('moveToMenu')->table('category-'.$category->id))
+        ->assertSchemaComponentExists('menu_id', checkComponentUsing: function (Select $component) use ($lunch, $dinner, $theirs): bool {
             $offered = array_keys($component->getOptions());
 
-            expect($offered)->toContain($dinner->getKey())
-                ->and($offered)->not->toContain($lunch->getKey())
-                ->and($offered)->not->toContain($theirs->getKey());
+            expect($offered)->toContain($dinner->id)
+                ->and($offered)->not->toContain($lunch->id)
+                ->and($offered)->not->toContain($theirs->id);
 
             return true;
         });
@@ -91,13 +92,13 @@ it('offers only the menus this category is not already on', function (): void {
 
 it('keeps the move away from someone who may only read the menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
-        ->assertActionHidden(TestAction::make('moveToMenu')->table('category-'.$category->getKey()));
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
+        ->assertActionHidden(TestAction::make('moveToMenu')->table('category-'.$category->id));
 });
 
 /*
@@ -108,7 +109,7 @@ it('keeps the move away from someone who may only read the menu', function (): v
 
 it('rearranges categories by dragging them', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $first = MenuCategory::factory()->inMenu($menu)->create(['position' => 0]);
     $second = MenuCategory::factory()->inMenu($menu)->create(['position' => 1]);
@@ -117,15 +118,15 @@ it('rearranges categories by dragging them', function (): void {
 
     // Filament's own drag and drop hands back the new order of keys; the
     // trigger button only switches the mode it is done in.
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
-        ->call('reorderTable', ['category-'.$second->getKey(), 'category-'.$first->getKey()]);
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
+        ->call('reorderTable', ['category-'.$second->id, 'category-'.$first->id]);
 
     expect($second->refresh()->position)->toBeLessThan($first->refresh()->position);
 });
 
 it('keeps rearranging away from someone who may only read the menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $first = MenuCategory::factory()->inMenu($menu)->create(['position' => 0]);
     $second = MenuCategory::factory()->inMenu($menu)->create(['position' => 1]);
@@ -135,8 +136,8 @@ it('keeps rearranging away from someone who may only read the menu', function ()
     // reorderTable() short-circuits on the table not being reorderable, which
     // is the reorder() policy method — see .ai/rules/policies.md. Calling it
     // directly is the check that matters: hiding the button is not a guard.
-    Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
-        ->call('reorderTable', ['category-'.$second->getKey(), 'category-'.$first->getKey()]);
+    Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
+        ->call('reorderTable', ['category-'.$second->id, 'category-'.$first->id]);
 
     expect($first->refresh()->position)->toBe(0)
         ->and($second->refresh()->position)->toBe(1);

@@ -194,7 +194,7 @@ class PriceBasket
         $offered = $item->addOnGroupLinks
             ->map(fn (MenuItemAddOnGroup $link): ?MenuAddOnGroup => $groups->get($link->menu_add_on_group_id))
             ->filter()
-            ->keyBy(fn (MenuAddOnGroup $group): int => $group->getKey());
+            ->keyBy(fn (MenuAddOnGroup $group): int => $group->id);
 
         // This item's own cap on each group's picks, tighter or looser than
         // the group's own maximum; a group with no link of its own (there
@@ -207,7 +207,7 @@ class PriceBasket
 
         // The decision the menu screen makes: a required group that its
         // available options can no longer meet takes the item off the menu.
-        if ($offered->contains(fn (MenuAddOnGroup $group): bool => ! $group->canBeMetBy($group->picksOffered($maxPicks->get($group->getKey()))))) {
+        if ($offered->contains(fn (MenuAddOnGroup $group): bool => ! $group->canBeMetBy($group->picksOffered($maxPicks->get($group->id))))) {
             return self::UNAVAILABLE;
         }
 
@@ -219,7 +219,7 @@ class PriceBasket
 
         $options = $offered
             ->flatMap(fn (MenuAddOnGroup $group): array => $group->options->all())
-            ->keyBy(fn (MenuAddOnOption $option): int => $option->getKey());
+            ->keyBy(fn (MenuAddOnOption $option): int => $option->id);
 
         $quantities = [];
 
@@ -249,17 +249,17 @@ class PriceBasket
 
             // Or more of it than its group — or this item's own cap on it —
             // lets a guest take.
-            if (! $group instanceof MenuAddOnGroup || $quantity > $group->quantityAllowedFor($option, $maxPicks->get($group->getKey()))) {
+            if (! $group instanceof MenuAddOnGroup || $quantity > $group->quantityAllowedFor($option, $maxPicks->get($group->id))) {
                 return self::INVALID;
             }
 
-            $picks[$group->getKey()] = ($picks[$group->getKey()] ?? 0) + $quantity;
+            $picks[$group->id] = ($picks[$group->id] ?? 0) + $quantity;
             $parts[] = ['amount' => $option->price * $quantity, 'rate' => $option->taxRate($rate)];
         }
 
         foreach ($offered as $group) {
-            $count = $picks[$group->getKey()] ?? 0;
-            $max = $maxPicks->get($group->getKey());
+            $count = $picks[$group->id] ?? 0;
+            $max = $maxPicks->get($group->id);
 
             if (($group->is_required && $count === 0) || ($max !== null && $count > $max)) {
                 return self::INVALID;
@@ -331,12 +331,12 @@ class PriceBasket
         return MenuItem::query()
             ->select(['id', 'tenant_id', 'price', 'tax_rate', 'max_per_order'])
             ->where('tenant_id', $tenant->getKey())
-            ->onMenu($menu->getKey())
+            ->onMenu($menu->id)
             ->orderable()
             ->whereKey($ids)
             ->with(['addOnGroupLinks' => fn ($links) => $links->select(['id', 'menu_item_id', 'menu_add_on_group_id', 'max_picks'])])
             ->get()
-            ->keyBy(fn (MenuItem $item): int => $item->getKey());
+            ->keyBy(fn (MenuItem $item): int => $item->id);
     }
 
     /**
@@ -365,7 +365,7 @@ class PriceBasket
                 ->select(['id', 'tenant_id', 'menu_add_on_group_id', 'price', 'tax_rate', 'hsn_sac_code', 'max_per_item'])
                 ->available()])
             ->get()
-            ->keyBy(fn (MenuAddOnGroup $group): int => $group->getKey());
+            ->keyBy(fn (MenuAddOnGroup $group): int => $group->id);
     }
 
     /**
@@ -386,7 +386,7 @@ class PriceBasket
             ->whereIn('availability', ItemAvailability::orderableValues())
             ->whereKey($ids)
             ->get()
-            ->keyBy(fn (MenuCombo $combo): int => $combo->getKey());
+            ->keyBy(fn (MenuCombo $combo): int => $combo->id);
     }
 
     /**
@@ -406,7 +406,7 @@ class PriceBasket
             ->select(['id', 'name', 'calculation', 'rate', 'amount', 'tax_rate'])
             ->where('tenant_id', $tenant->getKey())
             ->active()
-            ->forMenu($menu->getKey())
+            ->forMenu($menu->id)
             ->inMenuOrder()
             ->get()
             ->map(function (Charge $charge) use ($subtotal, $tenantRate, $pricesIncludeTax): array {
@@ -421,7 +421,7 @@ class PriceBasket
                 $tax = GstSplit::on($amount, $charge->taxRate($tenantRate), $pricesIncludeTax);
 
                 return [
-                    'id' => $charge->getKey(),
+                    'id' => $charge->id,
                     'name' => $charge->name,
                     'amount' => $amount,
                     'taxableValue' => $pricesIncludeTax ? $amount - $tax->total() : $amount,

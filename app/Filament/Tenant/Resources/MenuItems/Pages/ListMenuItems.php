@@ -5,6 +5,7 @@ namespace App\Filament\Tenant\Resources\MenuItems\Pages;
 use App\Enums\Diet;
 use App\Enums\ItemAvailability;
 use App\Enums\MenuItemKind;
+use App\Filament\Schemas\FormData;
 use App\Filament\Tenant\Resources\MenuItems\MenuItemResource;
 use App\Filament\Tenant\Resources\MenuItems\Schemas\MenuItemForm;
 use App\Models\MenuCategory;
@@ -35,7 +36,7 @@ class ListMenuItems extends ListRecords
                 // beats an empty select.
                 ->disabled(fn (): bool => ! $this->hasAnyCategory())
                 ->tooltip(fn (): ?string => $this->hasAnyCategory() ? null : $this->needsASectionTooltip())
-                ->mutateDataUsing(fn (array $data): array => MenuItemForm::storeNew($data)),
+                ->mutateDataUsing(fn (array $data): array => MenuItemForm::storeNew(FormData::fields($data))),
         ];
     }
 
@@ -159,17 +160,23 @@ class ListMenuItems extends ListRecords
                 )
                 ->first();
 
+            $count = static function (string $column) use ($row): int {
+                $value = $row->{$column} ?? null;
+
+                return is_numeric($value) ? (int) $value : 0;
+            };
+
             return [
-                'all' => (int) ($row->all_items ?? 0),
-                'consumables' => (int) ($row->consumables ?? 0),
-                'goods' => (int) ($row->goods ?? 0),
-                'services' => (int) ($row->services ?? 0),
-                'out_of_stock' => (int) ($row->out_of_stock ?? 0),
-                'featured' => (int) ($row->featured ?? 0),
-                'veg' => (int) ($row->veg ?? 0),
-                'vegan' => (int) ($row->vegan ?? 0),
-                'egg' => (int) ($row->egg ?? 0),
-                'non_veg' => (int) ($row->non_veg ?? 0),
+                'all' => $count('all_items'),
+                'consumables' => $count('consumables'),
+                'goods' => $count('goods'),
+                'services' => $count('services'),
+                'out_of_stock' => $count('out_of_stock'),
+                'featured' => $count('featured'),
+                'veg' => $count('veg'),
+                'vegan' => $count('vegan'),
+                'egg' => $count('egg'),
+                'non_veg' => $count('non_veg'),
             ];
         });
     }

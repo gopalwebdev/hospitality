@@ -37,7 +37,7 @@ function guestUrl(Tenant $tenant): string
 
 function guestMenuUrl(Tenant $tenant, Menu $menu): string
 {
-    return 'http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->getKey();
+    return 'http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->id;
 }
 
 /**
@@ -47,7 +47,7 @@ function guestMenuUrl(Tenant $tenant, Menu $menu): string
  */
 function seedOneItem(Tenant $tenant): array
 {
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $item = MenuItem::factory()->inCategory($category)->create();
 
@@ -72,7 +72,7 @@ it('serves the menu with no sign-in', function (): void {
 
 it('leaves out what a guest cannot order', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $showing = MenuCategory::factory()->inMenu($menu)->create();
     $hidden = MenuCategory::factory()->inMenu($menu)->hidden()->create();
@@ -100,7 +100,7 @@ it('leaves out what a guest cannot order', function (): void {
 
 it('takes a whole hidden menu down, sections and items with it', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->hidden()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->hidden()->create(['tenant_id' => $tenant->id]);
     MenuItem::factory()->inCategory(MenuCategory::factory()->inMenu($menu)->create())->create();
 
     $this->get(guestMenuUrl($tenant, $menu))->assertNotFound();
@@ -193,7 +193,13 @@ it('loads only its own entry and page', function (): void {
     }
 
     $manifest = json_decode((string) file_get_contents($manifestPath), true, flags: JSON_THROW_ON_ERROR);
-    $chunk = fn (string $source): string => basename($manifest[$source]['file']);
+    $chunk = static function (string $source) use ($manifest): string {
+        // Keyed by source path, which has dots of its own, so not data_get().
+        $entry = is_array($manifest) ? ($manifest[$source] ?? null) : null;
+        $file = is_array($entry) ? ($entry['file'] ?? null) : null;
+
+        return basename(is_string($file) ? $file : '');
+    };
 
     $tenant = Tenant::factory()->create();
 
@@ -254,7 +260,7 @@ it('does not make a switched-off tenant installable', function (): void {
 
 it('leads a menu with the items the tenant featured', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     $second = MenuItem::factory()->inCategory($category)->create([
@@ -269,13 +275,13 @@ it('leads a menu with the items the tenant featured', function (): void {
     ]);
     $plain = MenuItem::factory()->inCategory($category)->create();
 
-    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->getKey())
+    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->id)
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->has('featured', 2)
-            ->where('featured.0.id', $first->getKey())
+            ->where('featured.0.id', $first->id)
             ->where('featured.0.name', 'Paneer Tikka')
-            ->where('featured.1.id', $second->getKey())
+            ->where('featured.1.id', $second->id)
             // A featured item still appears under its own section, so a guest
             // scrolling down finds it where they expect it.
             ->has('sections.0.items', 3),
@@ -284,13 +290,13 @@ it('leads a menu with the items the tenant featured', function (): void {
 
 it('paints a loader before the app it is waiting for', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     // React runs after the first paint, so without this a guest on a slow
     // connection is looking at a blank screen with nothing to say the page is
     // coming. It is CSS only and it hides itself the moment Inertia renders
     // into #app, which is what `#app:not(:empty)` is doing.
-    foreach (['/', '/menus/'.$menu->getKey()] as $path) {
+    foreach (['/', '/menus/'.$menu->id] as $path) {
         $html = (string) $this->get('http://'.$tenant->slug.'.hospitality.test'.$path)
             ->assertOk()
             ->assertSee('id="boot-loader"', escape: false)
@@ -304,15 +310,15 @@ it('paints a loader before the app it is waiting for', function (): void {
         $appAt = strpos($html, '<div id="app"');
         $loaderAt = strpos($html, 'id="boot-loader"');
 
-        expect($appAt)->not->toBeFalse()
-            ->and($loaderAt)->not->toBeFalse()
-            ->and($appAt)->toBeLessThan($loaderAt);
+        expect($appAt)->toBeInt()
+            ->and($loaderAt)->toBeInt()
+            ->and($appAt)->toBeLessThan((int) $loaderAt);
     }
 });
 
 it('reads a menu in the order the tenant arranged, rails and all', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $starters = MenuCategory::factory()->inMenu($menu)->create(['position' => 0]);
     $desserts = MenuCategory::factory()->inMenu($menu)->create(['position' => 2]);
@@ -326,13 +332,13 @@ it('reads a menu in the order the tenant arranged, rails and all', function (): 
     MenuRail::factory()->onMenu($menu)->ofType(MenuRailType::Combos)->create(['position' => 1]);
     MenuRail::factory()->onMenu($menu)->ofType(MenuRailType::Featured)->create(['position' => 3]);
 
-    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->getKey())
+    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->id)
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->where('order', [
-                $starters->getKey(),
+                $starters->id,
                 'combos',
-                $desserts->getKey(),
+                $desserts->id,
                 'featured',
             ])
             ->etc(),
@@ -341,7 +347,7 @@ it('reads a menu in the order the tenant arranged, rails and all', function (): 
 
 it('opens a menu nobody has arranged with its featured items and its combos', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     MenuItem::factory()->inCategory($category)->create();
@@ -349,17 +355,17 @@ it('opens a menu nobody has arranged with its featured items and its combos', fu
     // Neither rail has a row until it is dragged somewhere, and one without a
     // row reads level with the first category, rails first — so a menu nobody
     // has arranged reads the way every menu did before one could be.
-    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->getKey())
+    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->id)
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->where('order', ['featured', 'combos', $category->getKey()])
+            ->where('order', ['featured', 'combos', $category->id])
             ->etc(),
         );
 });
 
 it('leaves a sold-out item out of the featured row', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     MenuItem::factory()->inCategory($category)->create([
@@ -368,11 +374,11 @@ it('leaves a sold-out item out of the featured row', function (): void {
     ]);
     $available = MenuItem::factory()->inCategory($category)->create(['is_featured' => true]);
 
-    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->getKey())
+    $this->get('http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->id)
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->has('featured', 1)
-            ->where('featured.0.id', $available->getKey()),
+            ->where('featured.0.id', $available->id),
         );
 });
 
@@ -388,7 +394,7 @@ it('leaves a sold-out item out of the featured row', function (): void {
 
 it('nests a category\'s subdivisions under it, its own items first', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create(['name' => [Locale::English->value => 'Biryani']]);
 
     $chicken = MenuCategory::factory()->under($category)->create([
@@ -411,18 +417,18 @@ it('nests a category\'s subdivisions under it, its own items first', function ()
             ->where('sections.0.name', 'Biryani')
             // The items filed straight under the category, and only those.
             ->has('sections.0.items', 1)
-            ->where('sections.0.items.0.id', $direct->getKey())
+            ->where('sections.0.items.0.id', $direct->id)
             ->has('sections.0.subSections', 2)
             ->where('sections.0.subSections.0.name', 'Chicken')
-            ->where('sections.0.subSections.0.items.0.id', $inChicken->getKey())
+            ->where('sections.0.subSections.0.items.0.id', $inChicken->id)
             ->where('sections.0.subSections.1.name', 'Mutton')
-            ->where('sections.0.subSections.1.items.0.id', $inMutton->getKey()),
+            ->where('sections.0.subSections.1.items.0.id', $inMutton->id),
         );
 });
 
 it('leaves out a hidden sub-category and an empty category entirely', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $hidden = MenuCategory::factory()->under($category)->hidden()->create();
@@ -437,7 +443,7 @@ it('leaves out a hidden sub-category and an empty category entirely', function (
 
 it('sends the combos a menu leads with, in the order they were arranged', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $burger = MenuItem::factory()->inCategory($category)->create(['name' => [Locale::English->value => 'Burger']]);
 
@@ -457,27 +463,29 @@ it('sends the combos a menu leads with, in the order they were arranged', functi
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->has('combos', 2)
-            ->where('combos.0.id', $first->getKey())
+            ->where('combos.0.id', $first->id)
             ->where('combos.0.name', 'Burger Meal')
             ->where('combos.0.originalPrice', $first->original_price)
             ->has('combos.0.contents', 1)
             ->where('combos.0.contents.0.name', 'Burger')
             ->where('combos.0.contents.0.quantity', 2)
-            ->where('combos.1.id', $second->getKey()),
-        )
-        // A combo that cannot be ordered is absent rather than greyed out,
-        // exactly as a sold-out item is — and there are only two here, so the
-        // count above already says the third was left out.
+            ->where('combos.1.id', $second->id),
+        );
+
+    // A combo that cannot be ordered is absent rather than greyed out,
+    // exactly as a sold-out item is — and there are only two here, so the
+    // count above already says the third was left out.
+    $this->get(guestMenuUrl($tenant, $menu))
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->where('combos.0.id', $first->getKey())
-            ->where('combos.1.id', $second->getKey()));
+            ->where('combos.0.id', $first->id)
+            ->where('combos.1.id', $second->id));
 
     expect($soldOut->availability->isOrderable())->toBeFalse();
 });
 
 it('sends a struck-through price only when there is a real offer', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     $onOffer = MenuItem::factory()->inCategory($category)->create([
@@ -494,7 +502,7 @@ it('sends a struck-through price only when there is a real offer', function (): 
     $this->get(guestMenuUrl($tenant, $menu))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->where('sections.0.items.0.id', $onOffer->getKey())
+            ->where('sections.0.items.0.id', $onOffer->id)
             ->where('sections.0.items.0.originalPrice', 36000)
             // Null rather than the stored value, so the app never has to judge
             // whether what it was handed is believable.
@@ -504,7 +512,7 @@ it('sends a struck-through price only when there is a real offer', function (): 
 
 it('sends how many of an item or a combo one order may hold', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     $pillow = MenuItem::factory()->inCategory($category)->service()->limitedPerOrder(2)->create(['position' => 0]);
@@ -514,7 +522,7 @@ it('sends how many of an item or a combo one order may hold', function (): void 
     $this->get(guestMenuUrl($tenant, $menu))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->where('sections.0.items.0.id', $pillow->getKey())
+            ->where('sections.0.items.0.id', $pillow->id)
             ->where('sections.0.items.0.maxPerOrder', 2)
             // Null is no limit, and the app reads it that way.
             ->where('sections.0.items.1.maxPerOrder', null)
@@ -526,7 +534,7 @@ it('tells a guest what the prices do not include before they order', function ()
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 500);
 
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $this->get(guestMenuUrl($tenant, $menu))
         ->assertOk()
@@ -540,7 +548,7 @@ it('tells a guest what the prices do not include before they order', function ()
 
 it('tells a guest whether the doors are open, and the hours kept today', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     TenantOpeningHour::factory()
         ->ofTenant($tenant)
@@ -559,7 +567,7 @@ it('tells a guest whether the doors are open, and the hours kept today', functio
 
 it('tells a guest the doors are shut on a day the tenant does not open', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     TenantOpeningHour::factory()
         ->ofTenant($tenant)
@@ -579,8 +587,8 @@ it('tells a guest the doors are shut on a day the tenant does not open', functio
 
 it('sends only the charges a menu carries, switched on, in the order arranged', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $otherMenu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $otherMenu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $service = Charge::factory()->percentage(1000)->onMenus($menu)->create([
         'name' => [Locale::English->value => 'Service Charge'],
@@ -601,13 +609,13 @@ it('sends only the charges a menu carries, switched on, in the order arranged', 
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->has('charges', 2)
-            ->where('charges.0.id', $service->getKey())
+            ->where('charges.0.id', $service->id)
             ->where('charges.0.name', 'Service Charge')
             // A share of the bill arrives as basis points, with no amount...
             ->where('charges.0.rate', 1000)
             ->where('charges.0.amount', null)
             // ...and a fixed sum as minor units, with no rate.
-            ->where('charges.1.id', $packing->getKey())
+            ->where('charges.1.id', $packing->id)
             ->where('charges.1.rate', null)
             ->where('charges.1.amount', 2000),
         );
@@ -615,7 +623,7 @@ it('sends only the charges a menu carries, switched on, in the order arranged', 
 
 it('sends a service with no diet mark, beside a consumable and goods', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     $pillow = MenuItem::factory()->inCategory($category)->service()->create(['position' => 0]);
@@ -628,15 +636,15 @@ it('sends a service with no diet mark, beside a consumable and goods', function 
     $this->get(guestMenuUrl($tenant, $menu))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->where('sections.0.items.0.id', $pillow->getKey())
+            ->where('sections.0.items.0.id', $pillow->id)
             ->where('sections.0.items.0.kind', MenuItemKind::Service->value)
             ->where('sections.0.items.0.diet', null)
             // Zero goes out as zero; the app names it complimentary.
             ->where('sections.0.items.0.price', 0)
-            ->where('sections.0.items.1.id', $towel->getKey())
+            ->where('sections.0.items.1.id', $towel->id)
             ->where('sections.0.items.1.kind', MenuItemKind::Goods->value)
             ->where('sections.0.items.1.diet', null)
-            ->where('sections.0.items.2.id', $water->getKey())
+            ->where('sections.0.items.2.id', $water->id)
             ->where('sections.0.items.2.kind', MenuItemKind::Consumable->value)
             ->where('sections.0.items.2.diet', Diet::Vegetarian->value),
         );
@@ -644,7 +652,7 @@ it('sends a service with no diet mark, beside a consumable and goods', function 
 
 it('sends one diet mark for an item carrying several, the strictest of them', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     MenuItem::factory()->inCategory($category)->marked(Diet::Vegetarian, Diet::Vegan)->create();
@@ -660,7 +668,7 @@ it('sends one diet mark for an item carrying several, the strictest of them', fu
 
 it('says when a timed menu is being served, and when it is not', function (): void {
     $tenant = Tenant::factory()->create();
-    $breakfast = Menu::factory()->servedBetween('07:00', '11:00')->create(['tenant_id' => $tenant->getKey()]);
+    $breakfast = Menu::factory()->servedBetween('07:00', '11:00')->create(['tenant_id' => $tenant->id]);
 
     $this->travelTo(now()->setTime(9, 0));
 
@@ -686,7 +694,7 @@ it('says when a timed menu is being served, and when it is not', function (): vo
 
 it('sends no service window for a menu that has none', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $this->get(guestMenuUrl($tenant, $menu))
         ->assertOk()
@@ -699,7 +707,7 @@ it('sends no service window for a menu that has none', function (): void {
 
 it('sends the menu in the order the tenant dragged it into', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     // Positions deliberately run against creation order and against
     // alphabetical, so only the dragged order can produce the result.
@@ -743,8 +751,8 @@ it('sends the menu in the order the tenant dragged it into', function (): void {
             ->where('sections.0.name', 'Z First')
             ->where('sections.1.name', 'A Second')
             // A section's own items in theirs.
-            ->where('sections.0.items.0.id', $itemFirst->getKey())
-            ->where('sections.0.items.1.id', $itemSecond->getKey())
+            ->where('sections.0.items.0.id', $itemFirst->id)
+            ->where('sections.0.items.1.id', $itemSecond->id)
             // And its subdivisions in theirs.
             ->where('sections.0.subSections.0.name', 'Z Sub First')
             ->where('sections.0.subSections.1.name', 'A Sub Second'),
@@ -759,7 +767,7 @@ it('sends the menu in the order the tenant dragged it into', function (): void {
 
 it('sends each add-on group once, and each item the groups it offers in its own order', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $curry = MenuItem::factory()->inCategory($category)->create(['position' => 0]);
     $dal = MenuItem::factory()->inCategory($category)->create(['position' => 1]);
@@ -780,34 +788,34 @@ it('sends each add-on group once, and each item the groups it offers in its own 
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->where('sections.0.items.0.addOnGroupLinks', [
-                ['id' => $extras->getKey(), 'maxPicks' => null],
-                ['id' => $bread->getKey(), 'maxPicks' => null],
+                ['id' => $extras->id, 'maxPicks' => null],
+                ['id' => $bread->id, 'maxPicks' => null],
             ])
             ->where('sections.0.items.1.addOnGroupLinks', [
-                ['id' => $bread->getKey(), 'maxPicks' => null],
+                ['id' => $bread->id, 'maxPicks' => null],
             ])
             // Offered on two items, sent once.
             ->has('addOnGroups', 2)
-            ->where('addOnGroups', fn (Collection $groups): bool => $groups->firstWhere('id', $bread->getKey()) === [
-                'id' => $bread->getKey(),
+            ->where('addOnGroups', fn (Collection $groups): bool => $groups->firstWhere('id', $bread->id) === [
+                'id' => $bread->id,
                 'name' => $bread->name,
                 'isRequired' => true,
                 'maxPicks' => 1,
                 // In the order they were dragged into.
                 'options' => [
-                    ['id' => $butter->getKey(), 'name' => $butter->name, 'price' => 0, 'maxPerItem' => 1, 'isDefault' => false],
-                    ['id' => $garlic->getKey(), 'name' => $garlic->name, 'price' => 2000, 'maxPerItem' => 1, 'isDefault' => true],
+                    ['id' => $butter->id, 'name' => $butter->name, 'price' => 0, 'maxPerItem' => 1, 'isDefault' => false],
+                    ['id' => $garlic->id, 'name' => $garlic->name, 'price' => 2000, 'maxPerItem' => 1, 'isDefault' => true],
                 ],
             ])
             // Its own cap of two stands: nothing in the group forces it down to one.
-            ->where('addOnGroups', fn (Collection $groups): bool => ($groups->firstWhere('id', $extras->getKey())['options'][0]['maxPerItem'] ?? null) === 2)
+            ->where('addOnGroups', fn (Collection $groups): bool => data_get($groups->firstWhere('id', $extras->id), 'options.0.maxPerItem') === 2)
             ->where('priceUrl', guestMenuUrl($tenant, $menu).'/basket-prices'),
         );
 });
 
 it('leaves out an item whose required group has nothing left to pick, and a group with nothing left to offer', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $curry = MenuItem::factory()->inCategory($category)->create(['position' => 0]);
     $dal = MenuItem::factory()->inCategory($category)->create(['position' => 1]);
@@ -827,7 +835,7 @@ it('leaves out an item whose required group has nothing left to pick, and a grou
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->has('sections.0.items', 1)
-            ->where('sections.0.items.0.id', $dal->getKey())
+            ->where('sections.0.items.0.id', $dal->id)
             ->where('sections.0.items.0.addOnGroupLinks', [])
             ->where('addOnGroups', []),
         );
@@ -835,7 +843,7 @@ it('leaves out an item whose required group has nothing left to pick, and a grou
 
 it('builds the add-on groups in the same number of queries however many items offer them', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     $bread = MenuAddOnGroup::factory()->ofTenant($tenant)->choosing(required: true, max: 1)->create();

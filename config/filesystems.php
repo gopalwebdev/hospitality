@@ -17,6 +17,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Uploads Disk
+    |--------------------------------------------------------------------------
+    |
+    | Where a tenant's uploads (home tile pictures and PDFs) are kept. They are
+    | private and served only through a route that checks the tenant, so this
+    | must be a private disk. Locally that is "local"; on Laravel Cloud the
+    | filesystem is ephemeral and per replica, so it must be the private
+    | bucket attached to the environment, or uploads vanish on every deploy.
+    |
+    */
+
+    'uploads' => env('UPLOADS_DISK', env('FILESYSTEM_DISK', 'local')),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |

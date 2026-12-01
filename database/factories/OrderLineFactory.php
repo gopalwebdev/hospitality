@@ -25,9 +25,9 @@ class OrderLineFactory extends Factory
 
         return [
             'order_id' => Order::factory(),
-            'tenant_id' => fn (array $attributes): int => (int) Order::query()
+            'tenant_id' => fn (array $attributes): int => Order::query()
                 ->whereKey($attributes['order_id'])
-                ->value('tenant_id'),
+                ->firstOrFail(['tenant_id'])->tenant_id,
             'type' => OrderLineType::Item,
             'menu_item_id' => null,
             'menu_combo_id' => null,

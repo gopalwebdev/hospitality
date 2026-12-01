@@ -50,11 +50,11 @@ class OneTimePassword extends Model
 
     public function hasExhaustedAttempts(): bool
     {
-        return $this->attempts >= (int) config('otp.max_attempts');
+        return $this->attempts >= config()->integer('otp.max_attempts');
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeLive(Builder $query): void
     {

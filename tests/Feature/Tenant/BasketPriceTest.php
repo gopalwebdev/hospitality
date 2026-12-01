@@ -25,7 +25,7 @@ use Illuminate\Support\Facades\DB;
 
 function basketPriceUrl(Tenant $tenant, Menu $menu): string
 {
-    return 'http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->getKey().'/basket-prices';
+    return 'http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->id.'/basket-prices';
 }
 
 /**
@@ -38,7 +38,7 @@ function seedCurryWithChoices(): array
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 500);
 
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $curry = MenuItem::factory()->inCategory($category)->create(['price' => 28900]);
 
@@ -89,7 +89,7 @@ function basketLine(string $key, MenuItem|MenuCombo $thing, int $quantity = 1, a
     return [
         'key' => $key,
         'type' => $thing instanceof MenuCombo ? PriceBasket::COMBO : PriceBasket::ITEM,
-        'id' => $thing->getKey(),
+        'id' => $thing->id,
         'quantity' => $quantity,
         'choices' => array_map(
             fn (array $choice): array => ['optionId' => $choice[0]->getKey(), 'quantity' => $choice[1]],
@@ -106,7 +106,7 @@ it('prices each line with its choices, taxes the add-ons at the item\'s rate, an
     $service = Charge::factory()->percentage(1000)->onMenus($menu)->create(['position' => 0]);
     $packing = Charge::factory()->ofTenant($tenant)->fixedAmount(2000)->onMenus($menu)->create(['position' => 1]);
     // Neither a charge on another menu nor one switched off is on this bill.
-    Charge::factory()->ofTenant($tenant)->fixedAmount(5000)->onMenus(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create();
+    Charge::factory()->ofTenant($tenant)->fixedAmount(5000)->onMenus(Menu::factory()->create(['tenant_id' => $tenant->id]))->create();
     Charge::factory()->fixedAmount(7000)->onMenus($menu)->inactive()->create();
 
     $this->postJson(basketPriceUrl($tenant, $menu), ['lines' => [
@@ -148,12 +148,12 @@ it('prices each line with its choices, taxes the add-ons at the item\'s rate, an
             'isUnionTerritory' => false,
             'charges' => [
                 [
-                    'id' => $service->getKey(), 'name' => $service->name, 'amount' => 13770,
+                    'id' => $service->id, 'name' => $service->name, 'amount' => 13770,
                     'taxableValue' => 13770, 'tax' => 688,
                     'taxParts' => splitOf(cgst: 344, sgst: 344),
                 ],
                 [
-                    'id' => $packing->getKey(), 'name' => $packing->name, 'amount' => 2000,
+                    'id' => $packing->id, 'name' => $packing->name, 'amount' => 2000,
                     'taxableValue' => 2000, 'tax' => 100,
                     'taxParts' => splitOf(cgst: 50, sgst: 50),
                 ],
@@ -180,9 +180,9 @@ it('says what a basket would run short of, without refusing its lines or holding
         basketLine('one-plain', $curry, choices: [[$butterNaan, 1]]),
     ]])->assertOk();
 
-    expect(collect($response->json('lines'))->pluck('status')->unique()->all())->toBe([PriceBasket::OK])
+    expect($response->collect('lines')->pluck('status')->unique()->all())->toBe([PriceBasket::OK])
         ->and($response->json('shortages'))->toBe([
-            ['type' => 'option', 'id' => $cheese->getKey(), 'requested' => 4, 'available' => 1, 'lineKeys' => ['two-with-cheese']],
+            ['type' => 'option', 'id' => $cheese->id, 'requested' => 4, 'available' => 1, 'lineKeys' => ['two-with-cheese']],
         ])
         ->and($curry->refresh()->stock_quantity)->toBe(3);
 });
@@ -214,7 +214,7 @@ it('flags a line whose choices break the rules of its groups, and prices the res
         basketLine('two-papadum', $curry, choices: [[$butterNaan, 1], [$papadum, 2]]),
     ]])->assertOk();
 
-    expect(collect($response->json('lines'))->pluck('status', 'key')->all())->toBe([
+    expect($response->collect('lines')->pluck('status', 'key')->all())->toBe([
         'meets-every-rule' => PriceBasket::OK,
         'no-bread' => PriceBasket::INVALID,
         'two-breads' => PriceBasket::INVALID,
@@ -244,7 +244,7 @@ it("enforces an item's own cap on a group's picks, tighter than the group's own"
         basketLine('two-extras', $dal, choices: [[$cheese, 1], [$paneer, 1]]),
     ]])->assertOk();
 
-    expect(collect($response->json('lines'))->pluck('status', 'key')->all())->toBe([
+    expect($response->collect('lines')->pluck('status', 'key')->all())->toBe([
         'one-extra' => PriceBasket::OK,
         'two-extras' => PriceBasket::INVALID,
     ]);
@@ -259,7 +259,7 @@ it('flags every line of an item or combo the basket holds more of than one order
     $curry->update(['max_per_order' => 2]);
     $platter = MenuCombo::factory()->onMenu($menu)->limitedPerOrder(1)->create();
 
-    $statuses = fn (array $lines): array => collect($this->postJson(basketPriceUrl($tenant, $menu), ['lines' => $lines])->assertOk()->json('lines'))
+    $statuses = fn (array $lines): array => $this->postJson(basketPriceUrl($tenant, $menu), ['lines' => $lines])->assertOk()->collect('lines')
         ->pluck('status', 'key')
         ->all();
 
@@ -291,7 +291,7 @@ it('flags a line the menu can no longer offer, whatever was chosen', function ()
 
     $soldOut = MenuItem::factory()->inCategory($category)->unavailable()->create();
     $onAnotherMenu = MenuItem::factory()
-        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create())
+        ->inCategory(MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create())
         ->create();
     $anotherTenants = MenuItem::factory()->create();
     $comboGone = MenuCombo::factory()->onMenu($menu)->unavailable()->create();
@@ -310,7 +310,7 @@ it('flags a line the menu can no longer offer, whatever was chosen', function ()
         basketLine('nothing-left-to-choose', $dal, choices: [[$noRiceLeft, 1]]),
     ]])->assertOk();
 
-    expect(collect($response->json('lines'))->pluck('status')->unique()->all())->toBe([PriceBasket::UNAVAILABLE])
+    expect($response->collect('lines')->pluck('status')->unique()->all())->toBe([PriceBasket::UNAVAILABLE])
         ->and($response->json('subtotal'))->toBe(0)
         ->and($response->json('charges'))->toBe([]);
 });
@@ -318,7 +318,7 @@ it('flags a line the menu can no longer offer, whatever was chosen', function ()
 it('reports the GST already inside prices that include it, rather than adding it', function (): void {
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 500, pricesIncludeTax: true);
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $item = MenuItem::factory()
         ->inCategory(MenuCategory::factory()->inMenu($menu)->create())
         ->create(['price' => 10500]);
@@ -337,9 +337,9 @@ it('reports the GST already inside prices that include it, rather than adding it
 it('taxes every line at the tenant rate once settings override the items own', function (): void {
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 500);
-    $tenant->settings->update(['tax_overrides_item_rates' => true]);
+    settingsOf($tenant)->update(['tax_overrides_item_rates' => true]);
 
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $item = MenuItem::factory()
         ->inCategory(MenuCategory::factory()->inMenu($menu)->create())
         ->taxedAt(2800)
@@ -357,8 +357,8 @@ it('taxes every line at the tenant rate once settings override the items own', f
 
 it('adds no charge to an empty basket', function (): void {
     $tenant = Tenant::factory()->create();
-    $tenant->settings->update(['prices_include_tax' => false]);
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    settingsOf($tenant)->update(['prices_include_tax' => false]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     Charge::factory()->ofTenant($tenant)->fixedAmount(2000)->create();
 
     $this->postJson(basketPriceUrl($tenant, $menu), ['lines' => []])
@@ -378,7 +378,7 @@ it('adds no charge to an empty basket', function (): void {
 
 it('prices nothing on a menu that is switched off, or on another tenant\'s', function (): void {
     $tenant = Tenant::factory()->create();
-    $hidden = Menu::factory()->hidden()->create(['tenant_id' => $tenant->getKey()]);
+    $hidden = Menu::factory()->hidden()->create(['tenant_id' => $tenant->id]);
     $theirs = Menu::factory()->create();
 
     $this->postJson(basketPriceUrl($tenant, $hidden), ['lines' => []])->assertNotFound();
@@ -387,7 +387,7 @@ it('prices nothing on a menu that is switched off, or on another tenant\'s', fun
 
 it('refuses a basket that is not the shape of one', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $this->postJson(basketPriceUrl($tenant, $menu), ['lines' => [
         ['key' => 'voucher', 'type' => 'voucher', 'id' => 1, 'quantity' => 0, 'choices' => [['optionId' => 'extra', 'quantity' => 1]]],
@@ -402,7 +402,7 @@ it('prices a basket in the same number of queries however many lines it has', fu
         'bread' => $bread, 'extras' => $extras, 'butterNaan' => $butterNaan, 'cheese' => $cheese,
     ] = seedCurryWithChoices();
 
-    $customised = fn (MenuItem $item): array => basketLine('item-'.$item->getKey(), $item, choices: [[$butterNaan, 1], [$cheese, 1]]);
+    $customised = fn (MenuItem $item): array => basketLine('item-'.$item->id, $item, choices: [[$butterNaan, 1], [$cheese, 1]]);
 
     $queriesToPrice = function (array $lines) use ($tenant, $menu): int {
         DB::flushQueryLog();

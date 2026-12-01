@@ -36,7 +36,7 @@ use Illuminate\Support\Facades\DB;
 
 function placeOrderUrl(Tenant $tenant, Menu $menu): string
 {
-    return 'http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->getKey().'/orders';
+    return 'http://'.$tenant->slug.'.hospitality.test/menus/'.$menu->id.'/orders';
 }
 
 /**
@@ -49,7 +49,7 @@ function seedCountedCurry(): array
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 500);
 
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $curry = MenuItem::factory()->inCategory($category)->translated()->stocked(5)->create(['price' => 28900]);
 
@@ -80,7 +80,7 @@ function orderLine(string $key, MenuItem|MenuCombo $thing, int $quantity = 1, ar
     return [
         'key' => $key,
         'type' => $thing instanceof MenuCombo ? PriceBasket::COMBO : PriceBasket::ITEM,
-        'id' => $thing->getKey(),
+        'id' => $thing->id,
         'quantity' => $quantity,
         'choices' => array_map(
             fn (array $choice): array => ['optionId' => $choice[0]->getKey(), 'quantity' => $choice[1]],
@@ -96,8 +96,8 @@ function orderLine(string $key, MenuItem|MenuCombo $thing, int $quantity = 1, ar
  */
 function movementsOfOrder(Order $order): array
 {
-    return StockMovement::query()
-        ->where('order_id', $order->getKey())
+    return array_values(StockMovement::query()
+        ->where('order_id', $order->id)
         ->orderBy('id')
         ->get()
         ->map(fn (StockMovement $movement): array => [
@@ -106,7 +106,7 @@ function movementsOfOrder(Order $order): array
             $movement->quantity_change,
             $movement->quantity_after,
         ])
-        ->all();
+        ->all());
 }
 
 it('places an order, copying what was ordered and taking it from stock', function (): void {
@@ -118,31 +118,31 @@ it('places an order, copying what was ordered and taking it from stock', functio
         'note' => 'Less oil',
     ])->assertCreated();
 
-    $order = Order::query()->with(['lines.choices'])->findOrFail($response->json('orderId'));
+    $order = Order::query()->with(['lines.choices'])->findOrFail(jsonInteger($response, 'orderId'));
     $line = $order->lines->sole();
 
     // ₹289.00 with a free naan and two ₹40.00 cheese, twice, and 5% GST on top.
     expect($response->json('total'))->toBe(77490)
-        ->and($order->tenant_id)->toBe($tenant->getKey())
-        ->and($order->menu_id)->toBe($menu->getKey())
+        ->and($order->tenant_id)->toBe($tenant->id)
+        ->and($order->menu_id)->toBe($menu->id)
         ->and($order->status)->toBe(OrderStatus::Placed)
         ->and([$order->location_name, $order->note])->toBe(['Room 204', 'Less oil'])
         ->and([$order->subtotal, $order->tax, $order->charges_total, $order->total])->toBe([73800, 3690, 0, 77490])
         ->and($line->type)->toBe(OrderLineType::Item)
-        ->and($line->menu_item_id)->toBe($curry->getKey())
+        ->and($line->menu_item_id)->toBe($curry->id)
         // Every language the item had, not just the one the guest read.
         ->and($line->getTranslations('name'))->toBe($curry->getTranslations('name'))
         ->and([$line->quantity, $line->unit_price, $line->total, $line->tax_rate])->toBe([2, 36900, 73800, 500])
         ->and($line->choices->map(fn ($choice): array => [$choice->menu_add_on_option_id, $choice->quantity, $choice->price])->all())
-        ->toBe([[$butterNaan->getKey(), 1, 0], [$cheese->getKey(), 2, 4000]])
+        ->toBe([[$butterNaan->id, 1, 0], [$cheese->id, 2, 4000]])
         // Five curries less two, and four cheese less two on each curry.
         ->and($curry->refresh()->stock_quantity)->toBe(3)
         ->and($cheese->refresh()->stock_quantity)->toBe(0)
         // Nobody counts the naan, so nothing was taken from it.
         ->and($butterNaan->refresh()->stock_quantity)->toBeNull()
         ->and(movementsOfOrder($order))->toBe([
-            ['item-'.$curry->getKey(), StockMovementReason::OrderPlaced, -2, 3],
-            ['option-'.$cheese->getKey(), StockMovementReason::OrderPlaced, -4, 0],
+            ['item-'.$curry->id, StockMovementReason::OrderPlaced, -2, 3],
+            ['option-'.$cheese->id, StockMovementReason::OrderPlaced, -4, 0],
         ]);
 });
 
@@ -177,7 +177,7 @@ it('refuses three when only one is left, says what is left, and takes nothing at
         ->assertUnprocessable()
         ->assertJsonPath('reason', OrderRefusal::InsufficientStock->value)
         ->assertJsonPath('shortages', [
-            ['type' => 'item', 'id' => $curry->getKey(), 'requested' => 3, 'available' => 1, 'lineKeys' => ['curry']],
+            ['type' => 'item', 'id' => $curry->id, 'requested' => 3, 'available' => 1, 'lineKeys' => ['curry']],
         ]);
 
     // All or nothing: not even the dal there was enough of.
@@ -198,7 +198,7 @@ it('adds up one item across lines, and an option across every item it is on', fu
     ]])
         ->assertUnprocessable()
         ->assertJsonPath('shortages', [
-            ['type' => 'option', 'id' => $cheese->getKey(), 'requested' => 3, 'available' => 2, 'lineKeys' => ['one', 'two']],
+            ['type' => 'option', 'id' => $cheese->id, 'requested' => 3, 'available' => 2, 'lineKeys' => ['one', 'two']],
         ]);
 });
 
@@ -302,9 +302,9 @@ it('puts back exactly what a cancelled order took, and brings a sold-out item ba
     ['tenant' => $tenant, 'menu' => $menu, 'curry' => $curry, 'butterNaan' => $butterNaan, 'cheese' => $cheese] = seedCountedCurry();
     $curry->update(['stock_quantity' => 2]);
 
-    $order = Order::query()->findOrFail($this->postJson(placeOrderUrl($tenant, $menu), ['lines' => [
+    $order = Order::query()->findOrFail(jsonInteger($this->postJson(placeOrderUrl($tenant, $menu), ['lines' => [
         orderLine('curry', $curry, quantity: 2, choices: [[$butterNaan, 1], [$cheese, 1]]),
-    ]])->assertCreated()->json('orderId'));
+    ]])->assertCreated(), 'orderId'));
 
     expect($curry->refresh()->availability)->toBe(ItemAvailability::OutOfStock);
 
@@ -316,8 +316,8 @@ it('puts back exactly what a cancelled order took, and brings a sold-out item ba
         ->and($curry->availability)->toBe(ItemAvailability::Available)
         ->and($cheese->refresh()->stock_quantity)->toBe(4)
         ->and(array_slice(movementsOfOrder($order), 2))->toBe([
-            ['item-'.$curry->getKey(), StockMovementReason::OrderCancelled, 2, 2],
-            ['option-'.$cheese->getKey(), StockMovementReason::OrderCancelled, 2, 4],
+            ['item-'.$curry->id, StockMovementReason::OrderCancelled, 2, 2],
+            ['option-'.$cheese->id, StockMovementReason::OrderCancelled, 2, 4],
         ]);
 });
 
@@ -325,9 +325,9 @@ it('leaves an item switched off for another reason off when its stock comes back
     ['tenant' => $tenant, 'menu' => $menu, 'curry' => $curry, 'butterNaan' => $butterNaan] = seedCountedCurry();
     $curry->update(['stock_quantity' => 1]);
 
-    $order = Order::query()->findOrFail($this->postJson(placeOrderUrl($tenant, $menu), ['lines' => [
+    $order = Order::query()->findOrFail(jsonInteger($this->postJson(placeOrderUrl($tenant, $menu), ['lines' => [
         orderLine('curry', $curry, choices: [[$butterNaan, 1]]),
-    ]])->assertCreated()->json('orderId'));
+    ]])->assertCreated(), 'orderId'));
 
     $curry->refresh()->update(['availability' => ItemAvailability::TemporarilyUnavailable]);
 
@@ -343,9 +343,9 @@ it('puts back what a combo took, even after the combo has changed', function ():
     $meal = MenuCombo::factory()->onMenu($menu)->create();
     $content = MenuComboItem::factory()->pairing($meal, $curry)->quantity(2)->create();
 
-    $order = Order::query()->findOrFail($this->postJson(placeOrderUrl($tenant, $menu), ['lines' => [
+    $order = Order::query()->findOrFail(jsonInteger($this->postJson(placeOrderUrl($tenant, $menu), ['lines' => [
         orderLine('meal', $meal),
-    ]])->assertCreated()->json('orderId'));
+    ]])->assertCreated(), 'orderId'));
 
     $content->update(['quantity' => 1]);
 
@@ -357,9 +357,9 @@ it('puts back what a combo took, even after the combo has changed', function ():
 it('cancels an order only once', function (): void {
     ['tenant' => $tenant, 'menu' => $menu, 'curry' => $curry, 'butterNaan' => $butterNaan] = seedCountedCurry();
 
-    $order = Order::query()->findOrFail($this->postJson(placeOrderUrl($tenant, $menu), ['lines' => [
+    $order = Order::query()->findOrFail(jsonInteger($this->postJson(placeOrderUrl($tenant, $menu), ['lines' => [
         orderLine('curry', $curry, choices: [[$butterNaan, 1]]),
-    ]])->assertCreated()->json('orderId'));
+    ]])->assertCreated(), 'orderId'));
 
     app(CancelOrder::class)($order);
 

@@ -3,17 +3,15 @@
 namespace App\Filament\Auth;
 
 use App\Actions\OneTimePasswords\SendOneTimePassword;
-use App\Actions\OneTimePasswords\ThrottleOneTimePasswordRequests;
 use App\Actions\OneTimePasswords\VerifyOneTimePassword;
 use App\Enums\FilamentPanel;
-use App\Enums\OtpRequestOutcome;
 use App\Models\User;
-use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse;
 use Filament\Auth\Pages\Login as BaseLogin;
 use Filament\Facades\Filament;
+use Filament\Forms\Components\OneTimeCodeInput;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Actions;
@@ -22,23 +20,28 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\RenderHook;
+use Filament\Schemas\Components\View;
 use Filament\Schemas\Schema;
 use Filament\Support\Enums\Alignment;
+use Filament\Support\Enums\IconPosition;
+use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\View\PanelsRenderHook;
 use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Locked;
+use Symfony\Component\Mailer\Exception\TransportExceptionInterface;
 
 /**
  * Passwordless sign-in, shared by every panel.
  *
- * The page runs in two steps inside one Livewire component: an address is
- * entered, a one-time code is issued for it, and the same page then asks for
- * that code. Whether an account exists for the address is never disclosed —
- * step one always reports the same thing, and every failure in step two reads
- * as a bad code.
+ * Two steps inside one Livewire component: an address is entered and a
+ * one-time code is emailed to it, then the same page asks for that code.
+ * Nothing on the way is rate limited or made to wait — a new code can be
+ * asked for at any moment, and each one retires the last. What keeps a
+ * six-digit code out of reach of guessing is that each code burns after
+ * `otp.max_attempts` wrong tries and expires after `otp.ttl` minutes.
  *
  * Each panel registers its own subclass so that its pages stay in its own
  * namespace and it can speak for itself on the way in.
@@ -52,10 +55,13 @@ abstract class OtpLogin extends BaseLogin
     public bool $hasRequestedCode = false;
 
     /**
-     * When the last code was sent, as a Unix timestamp.
+     * The address the outstanding code was sent to.
+     *
+     * Locked, and the only address step two signs in with, so the code can
+     * never be put to use against an address it was not sent to.
      */
     #[Locked]
-    public ?int $codeSentAt = null;
+    public ?string $codeSentTo = null;
 
     /**
      * The panel this page signs people into.
@@ -63,95 +69,58 @@ abstract class OtpLogin extends BaseLogin
     abstract protected function panel(): FilamentPanel;
 
     /**
-     * Issue a code for the address that was entered and move to step two.
+     * Step one: email a code to the address that was entered.
      */
     public function requestCode(): void
     {
-        try {
-            $this->rateLimit(5);
-        } catch (TooManyRequestsException $exception) {
-            $this->getRateLimitedNotification($exception)?->send();
-
-            return;
-        }
-
-        // Only the address is validated here. Taking the whole form's state
-        // would trip over the empty code field when someone on step two asks
-        // for a replacement code.
+        // Only the address is validated: on step two the code field is on the
+        // form too, and is empty by design when a code is being asked for.
         $this->validateOnly('data.email', [
             'data.email' => ['required', 'string', 'email'],
         ], attributes: ['data.email' => 'email address']);
 
-        $email = (string) ($this->data['email'] ?? '');
+        $email = is_string($this->data['email'] ?? null) ? trim($this->data['email']) : '';
 
-        // Nothing is sent to an address that cannot sign in here, and the page
-        // says so rather than pretending a code is on its way.
-        $user = User::query()->withEmail($email)->first();
+        $failure = $this->issueCode($email);
 
-        if (! ($user instanceof User) || ! $this->isUserAllowedToAccessPanel($user)) {
-            throw ValidationException::withMessages([
-                'data.email' => 'There is no account for that email address.',
-            ]);
+        if ($failure !== null) {
+            throw ValidationException::withMessages(['data.email' => $failure]);
         }
 
-        $throttle = app(ThrottleOneTimePasswordRequests::class);
-        $outcome = $throttle($email);
+        $this->hasRequestedCode = true;
+        $this->codeSentTo = $email;
+        $this->data['code'] = null;
+    }
 
-        if ($outcome === OtpRequestOutcome::Cooldown && $this->resumeOutstandingCode($user)) {
+    /**
+     * Step two: email a fresh code to the same address.
+     */
+    public function resendCode(): void
+    {
+        if (! $this->hasRequestedCode || $this->codeSentTo === null) {
             return;
         }
 
-        if (! $outcome->mayIssueCode()) {
+        $this->resetErrorBag();
+        $this->data['code'] = null;
+
+        $failure = $this->issueCode($this->codeSentTo);
+
+        if ($failure !== null) {
             Notification::make()
-                ->title('Hold on')
-                ->body($outcome->message(
-                    $outcome === OtpRequestOutcome::Cooldown ? $throttle->secondsUntilNextRequest($email) : null,
-                ))
-                ->warning()
+                ->title('We could not send a new code')
+                ->body($failure)
+                ->danger()
                 ->send();
 
             return;
         }
 
-        app(SendOneTimePassword::class)($user);
-
-        $this->hasRequestedCode = true;
-        $this->codeSentAt = now()->getTimestamp();
-
         Notification::make()
-            ->title('Check your email')
-            ->body($outcome->message())
+            ->title('New code sent')
+            ->body('Only the newest code will work.')
             ->success()
             ->send();
-    }
-
-    /**
-     * Return to the code step for a code that is still usable.
-     *
-     * Asking again inside the cooldown would otherwise leave someone who
-     * already holds a good code stuck on step one until the wait runs out.
-     */
-    protected function resumeOutstandingCode(User $user): bool
-    {
-        $outstanding = $user->oneTimePasswords()
-            ->live()
-            ->latest('id')
-            ->first(['id', 'attempts', 'created_at']);
-
-        if ($outstanding === null || $outstanding->hasExhaustedAttempts()) {
-            return false;
-        }
-
-        $this->hasRequestedCode = true;
-        $this->codeSentAt = ($outstanding->created_at ?? now())->getTimestamp();
-
-        Notification::make()
-            ->title('Check your email')
-            ->body('We already sent you a code. Enter it below.')
-            ->info()
-            ->send();
-
-        return true;
     }
 
     /**
@@ -159,9 +128,13 @@ abstract class OtpLogin extends BaseLogin
      */
     public function startOver(): void
     {
-        $this->hasRequestedCode = false;
+        $email = $this->codeSentTo ?? ($this->data['email'] ?? null);
 
-        $this->form->fill(['email' => $this->data['email'] ?? null]);
+        $this->hasRequestedCode = false;
+        $this->codeSentTo = null;
+
+        $this->resetErrorBag();
+        $this->form->fill(['email' => $email]);
     }
 
     /**
@@ -169,31 +142,27 @@ abstract class OtpLogin extends BaseLogin
      */
     public function authenticate(): ?LoginResponse
     {
-        if (! $this->hasRequestedCode) {
+        if (! $this->hasRequestedCode || $this->codeSentTo === null) {
             $this->requestCode();
-
-            return null;
-        }
-
-        try {
-            $this->rateLimit(5);
-        } catch (TooManyRequestsException $exception) {
-            $this->getRateLimitedNotification($exception)?->send();
 
             return null;
         }
 
         $data = $this->form->getState();
 
-        $user = User::query()->withEmail((string) $data['email'])->first();
+        $user = $this->findUser($this->codeSentTo);
 
-        if (! ($user instanceof User) || ! $this->isUserAllowedToAccessPanel($user)) {
+        if (! $user instanceof User) {
             $this->throwFailureValidationException();
         }
 
-        $result = app(VerifyOneTimePassword::class)($user, $data['code']);
+        $result = app(VerifyOneTimePassword::class)($user, is_string($data['code'] ?? null) ? $data['code'] : '');
 
         if (! $result->isVerified()) {
+            // Cleared so the boxes are ready for the next try, and so the
+            // same digits can be submitted again once retyped.
+            $this->data['code'] = null;
+
             throw ValidationException::withMessages([
                 'data.code' => $result->message(),
             ]);
@@ -212,6 +181,46 @@ abstract class OtpLogin extends BaseLogin
         return app(LoginResponse::class);
     }
 
+    /**
+     * Email a fresh code to an address that may use this panel.
+     *
+     * @return string|null Why no code went out, or null once one has.
+     */
+    protected function issueCode(string $email): ?string
+    {
+        $user = $this->findUser($email);
+
+        // The page says so rather than pretending a code is on its way. A
+        // knowing trade for two small internal panels: see .ai/rules/otp.md.
+        if (! $user instanceof User) {
+            return 'There is no account for that email address.';
+        }
+
+        try {
+            app(SendOneTimePassword::class)($user);
+        } catch (TransportExceptionInterface $exception) {
+            report($exception);
+
+            return 'Our email service did not accept the message. Please try again.';
+        }
+
+        return null;
+    }
+
+    /**
+     * The account behind an address, if it may sign in to this panel.
+     */
+    protected function findUser(string $email): ?User
+    {
+        $user = User::query()->withEmail($email)->first();
+
+        if (! ($user instanceof User) || ! $this->isUserAllowedToAccessPanel($user)) {
+            return null;
+        }
+
+        return $user;
+    }
+
     public function form(Schema $schema): Schema
     {
         return $schema
@@ -225,6 +234,7 @@ abstract class OtpLogin extends BaseLogin
     {
         return $schema
             ->components([
+                View::make('filament.auth.sign-in-styles'),
                 RenderHook::make(PanelsRenderHook::AUTH_LOGIN_FORM_BEFORE),
                 $this->getFormContentComponent(),
                 RenderHook::make(PanelsRenderHook::AUTH_LOGIN_FORM_AFTER),
@@ -235,29 +245,26 @@ abstract class OtpLogin extends BaseLogin
     {
         return Form::make([EmbeddedSchema::make('form')])
             ->id('form')
-            // Both of these are closures on purpose. The content schema is built
-            // once per request, before the action that moves the page to step
-            // two has run, so anything resolved eagerly here describes the step
-            // the visitor has just left.
+            // A closure on purpose: the content schema is built once per
+            // request, before the action that moves the page to step two has
+            // run, so anything resolved eagerly describes the step just left.
             ->livewireSubmitHandler(fn (): string => $this->hasRequestedCode ? 'authenticate' : 'requestCode')
             ->footer([
-                // Two groups rather than one row: the button that submits the
-                // form runs the full width, and the ways out sit under it as
-                // links. In one row the third label wrapped onto two lines.
-                // The key changes with the button's state so Livewire swaps the
-                // row in fresh. Patched in place, the button kept the
-                // aria-disabled="true" it was first drawn with, and Filament
-                // swallows every click on a button marked that way.
+                // Keyed per step so Livewire draws each step's button fresh
+                // rather than patching one into the other.
                 Actions::make($this->getPrimaryFormActions())
                     ->fullWidth()
-                    ->key(fn (): string => 'form-actions-'
-                        .($this->hasRequestedCode ? 'code-' : 'email-')
-                        .($this->hasCompleteCode() ? 'ready' : 'waiting')),
-                $this->getResendCountdownComponent(),
+                    ->key(fn (): string => 'form-actions-'.($this->hasRequestedCode ? 'code' : 'email')),
+                $this->getFormNoteComponent(),
                 Actions::make($this->getSecondaryFormActions())
                     ->alignment(Alignment::Center)
                     ->key('form-secondary-actions'),
             ]);
+    }
+
+    public function getMaxContentWidth(): Width|string|null
+    {
+        return Width::Medium;
     }
 
     public function getTitle(): string|Htmlable
@@ -267,16 +274,20 @@ abstract class OtpLogin extends BaseLogin
 
     public function getHeading(): string|Htmlable|null
     {
-        return $this->hasRequestedCode ? 'Enter your code' : 'Sign in';
+        return $this->hasRequestedCode ? 'Check your email' : 'Welcome back';
     }
 
     public function getSubheading(): string|Htmlable|null
     {
         if (! $this->hasRequestedCode) {
-            return $this->panel()->signInDescription().' We will email you a code; there is no password.';
+            return $this->panel()->signInDescription();
         }
 
-        return sprintf('We emailed you a code. It expires in %d minutes.', (int) config('otp.ttl'));
+        return new HtmlString(sprintf(
+            'Enter the %d-digit code we sent to<br><strong class="fi-otp-address">%s</strong>',
+            $this->codeLength(),
+            e((string) $this->codeSentTo),
+        ));
     }
 
     protected function getEmailFormComponent(): Component
@@ -285,77 +296,45 @@ abstract class OtpLogin extends BaseLogin
             ->label('Email address')
             ->email()
             ->required()
-            ->prefixIcon(Heroicon::OutlinedEnvelope)
             ->placeholder('you@example.com')
             ->autocomplete('username')
-            ->autofocus(fn (): bool => ! $this->hasRequestedCode)
-            // Disabled once a code is out, so the address the code went to is
-            // the one signed in with. Still dehydrated: authenticate() reads it.
-            ->disabled(fn (): bool => $this->hasRequestedCode)
-            ->dehydrated();
-    }
-
-    /**
-     * How long until another code may be asked for, in seconds.
-     *
-     * Matches the cooldown ThrottleOneTimePasswordRequests enforces, so the
-     * link appears exactly when a request through it would be accepted.
-     */
-    protected function secondsUntilResend(): int
-    {
-        if ($this->codeSentAt === null) {
-            return 0;
-        }
-
-        return max(0, $this->codeSentAt + (int) config('otp.resend_cooldown') - now()->getTimestamp());
-    }
-
-    /**
-     * A countdown to the resend link, ticked in the browser.
-     *
-     * At zero it refreshes the component once, which draws the link.
-     */
-    protected function getResendCountdownComponent(): Component
-    {
-        return Html::make(fn (): HtmlString => new HtmlString(sprintf(
-            <<<'HTML'
-                <p
-                    x-data="{ secondsLeft: %d }"
-                    x-init="const timer = setInterval(() => { if (--secondsLeft <= 0) { clearInterval(timer); $wire.$refresh() } }, 1000)"
-                    style="text-align: center; font-size: 0.875rem; color: var(--gray-500);"
-                >
-                    You can ask for a new code in
-                    <span x-text="Math.floor(secondsLeft / 60) + ':' + String(secondsLeft %% 60).padStart(2, '0')" style="font-variant-numeric: tabular-nums;"></span>
-                </p>
-                HTML,
-            $this->secondsUntilResend(),
-        )))
-            ->key(fn (): string => 'resend-countdown-'.$this->codeSentAt)
-            ->visible(fn (): bool => $this->hasRequestedCode && $this->secondsUntilResend() > 0);
+            ->autofocus()
+            ->visible(fn (): bool => ! $this->hasRequestedCode);
     }
 
     protected function getCodeFormComponent(): Component
     {
-        $length = $this->codeLength();
-
-        return TextInput::make('code')
-            ->label(sprintf('%d-digit code', $length))
+        return OneTimeCodeInput::make('code')
+            ->label('Sign-in code')
+            ->hiddenLabel()
+            ->length($this->codeLength())
             ->required()
-            ->rule('digits:'.$length)
-            ->autocomplete('one-time-code')
-            ->autofocus(fn (): bool => $this->hasRequestedCode)
-            ->live(debounce: 200)
-            ->prefixIcon(Heroicon::OutlinedKey)
-            ->extraInputAttributes([
-                'inputmode' => 'numeric',
-                'maxlength' => $length,
-                'placeholder' => str_repeat('0', $length),
-                // Digits set apart and centred, so a code reads as a code
-                // rather than as a number typed into a box.
-                'style' => 'text-align: center; letter-spacing: 0.45em; '
-                    .'font-size: 1.125rem; font-weight: 600; text-indent: 0.45em;',
+            // Typing or pasting the last digit signs in; no button press needed.
+            ->submitOnCompletion()
+            ->autofocus()
+            ->extraAlpineAttributes([
+                // A pasted code fills every box from the first, whichever box
+                // has focus and whatever else came with it ("Code: 123 456").
+                'x-on:paste.prevent' => 'distribute($event.clipboardData.getData(\'text\')); commit(); focusInput(getFirstEmptyInputIndex()); submitIfComplete()',
+                // A rejected code is cleared on the server; once the empty
+                // value lands, the cursor goes back to the first box.
+                'x-init' => '$watch(\'state\', (value) => { if (! value) { $nextTick(() => focusInput(0)) } })',
             ])
+            ->validationAttribute('code')
             ->visible(fn (): bool => $this->hasRequestedCode);
+    }
+
+    /**
+     * One line of help under the button, worded for the step it sits on.
+     */
+    protected function getFormNoteComponent(): Component
+    {
+        return Html::make(fn (): HtmlString => new HtmlString(sprintf(
+            '<p class="fi-otp-note">%s</p>',
+            $this->hasRequestedCode
+                ? sprintf('The code expires in %d minutes. Can\'t find it? Check your spam folder.', config()->integer('otp.ttl'))
+                : 'We\'ll email you a one-time code. No password needed.',
+        )));
     }
 
     /**
@@ -363,28 +342,15 @@ abstract class OtpLogin extends BaseLogin
      */
     protected function codeLength(): int
     {
-        return (int) config('otp.length');
-    }
-
-    /**
-     * Whether every digit of the code has been typed.
-     *
-     * The sign-in button stays disabled until this is true, so the form is
-     * never submitted half-filled. The code field is live, so each keystroke
-     * asks this again.
-     */
-    protected function hasCompleteCode(): bool
-    {
-        return mb_strlen((string) ($this->data['code'] ?? '')) === $this->codeLength();
+        return config()->integer('otp.length');
     }
 
     /**
      * Every action the form can show, in the order it shows them.
      *
      * The list is fixed and each action decides whether it belongs on the step
-     * being rendered. Returning a different list per step would not work: this
-     * runs while the schema is built, which is before the action that changed
-     * the step has run.
+     * being rendered: this runs while the schema is built, which is before the
+     * action that changed the step has run.
      *
      * @return array<Action|ActionGroup>
      */
@@ -425,8 +391,9 @@ abstract class OtpLogin extends BaseLogin
     protected function getRequestCodeFormAction(): Action
     {
         return Action::make('requestCode')
-            ->label('Email me a code')
-            ->icon(Heroicon::OutlinedPaperAirplane)
+            ->label('Continue')
+            ->icon(Heroicon::ArrowRight)
+            ->iconPosition(IconPosition::After)
             ->submit('requestCode')
             ->visible(fn (): bool => ! $this->hasRequestedCode);
     }
@@ -435,20 +402,19 @@ abstract class OtpLogin extends BaseLogin
     {
         return Action::make('authenticate')
             ->label('Sign in')
-            ->icon(Heroicon::OutlinedArrowRightOnRectangle)
             ->submit('authenticate')
-            ->visible(fn (): bool => $this->hasRequestedCode)
-            ->disabled(fn (): bool => ! $this->hasCompleteCode());
+            ->visible(fn (): bool => $this->hasRequestedCode);
     }
 
     protected function getResendCodeFormAction(): Action
     {
         return Action::make('resendCode')
-            ->label('Send a new code')
+            ->label('Resend code')
             ->icon(Heroicon::OutlinedArrowPath)
             ->link()
-            ->action('requestCode')
-            ->visible(fn (): bool => $this->hasRequestedCode && $this->secondsUntilResend() === 0);
+            ->color('gray')
+            ->action('resendCode')
+            ->visible(fn (): bool => $this->hasRequestedCode);
     }
 
     protected function getStartOverFormAction(): Action
@@ -457,6 +423,7 @@ abstract class OtpLogin extends BaseLogin
             ->label('Use a different email')
             ->icon(Heroicon::OutlinedArrowUturnLeft)
             ->link()
+            ->color('gray')
             ->action('startOver')
             ->visible(fn (): bool => $this->hasRequestedCode);
     }

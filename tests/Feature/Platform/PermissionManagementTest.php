@@ -91,7 +91,7 @@ it('updates a custom permission', function (): void {
     $permission = Permission::factory()->create(['name' => 'table.reserve']);
     enterProductTeamPanel();
 
-    Livewire::test(EditPermission::class, ['record' => $permission->getKey()])
+    Livewire::test(EditPermission::class, ['record' => $permission->id])
         ->fillForm(['name' => 'table.book'])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -103,10 +103,10 @@ it('deletes a custom permission no role holds', function (): void {
     $permission = Permission::factory()->create();
     enterProductTeamPanel();
 
-    Livewire::test(EditPermission::class, ['record' => $permission->getKey()])
+    Livewire::test(EditPermission::class, ['record' => $permission->id])
         ->callAction('delete');
 
-    expect(Permission::query()->whereKey($permission->getKey())->exists())->toBeFalse();
+    expect(Permission::query()->whereKey($permission->id)->exists())->toBeFalse();
 });
 
 /*
@@ -133,7 +133,7 @@ it('refuses to delete a permission a role holds', function (): void {
     Livewire::test(ListPermissions::class)
         ->assertTableActionHidden('delete', $permission);
 
-    expect(Permission::query()->whereKey($permission->getKey())->exists())->toBeTrue();
+    expect(Permission::query()->whereKey($permission->id)->exists())->toBeTrue();
 });
 
 it('refuses to delete a permission a role holds from anywhere', function (): void {
@@ -144,7 +144,7 @@ it('refuses to delete a permission a role holds from anywhere', function (): voi
     expect(fn () => $permission->delete())
         ->toThrow(LogicException::class, 'A permission held by a role may not be deleted.');
 
-    expect(Permission::query()->whereKey($permission->getKey())->exists())->toBeTrue();
+    expect(Permission::query()->whereKey($permission->id)->exists())->toBeTrue();
 });
 
 it('deletes a permission once no role holds it', function (): void {
@@ -161,10 +161,10 @@ it('deletes a permission once no role holds it', function (): void {
     expect($permission->refresh()->undeletableReason())->toBeNull()
         ->and(PermissionResource::canDelete($permission))->toBeTrue();
 
-    Livewire::test(EditPermission::class, ['record' => $permission->getKey()])
+    Livewire::test(EditPermission::class, ['record' => $permission->id])
         ->callAction('delete');
 
-    expect(Permission::query()->whereKey($permission->getKey())->exists())->toBeFalse();
+    expect(Permission::query()->whereKey($permission->id)->exists())->toBeFalse();
 });
 
 it('says on the table why a permission cannot be deleted', function (): void {
@@ -360,7 +360,7 @@ it('closes the edit page for a built-in permission', function (): void {
     $permission = Permission::query()->where('name', PermissionEnum::MenuView->value)->sole();
 
     $this->actingAs($user)
-        ->get("http://hospitality.test/dashboard/permissions/{$permission->getKey()}/edit")
+        ->get("http://hospitality.test/dashboard/permissions/{$permission->id}/edit")
         ->assertForbidden();
 });
 
@@ -369,7 +369,7 @@ it('still shows a built-in permission read only', function (): void {
     $permission = Permission::query()->where('name', PermissionEnum::MenuView->value)->sole();
 
     $this->actingAs($user)
-        ->get("http://hospitality.test/dashboard/permissions/{$permission->getKey()}")
+        ->get("http://hospitality.test/dashboard/permissions/{$permission->id}")
         ->assertOk()
         ->assertSee(PermissionEnum::MenuView->value);
 });

@@ -57,14 +57,12 @@ enum ChargeCalculation: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $calculation): array {
-                $options[$calculation->value] = $calculation->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $calculation) {
+            $options[$calculation->value] = $calculation->label();
+        }
+
+        return $options;
     }
 }

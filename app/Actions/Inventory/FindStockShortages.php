@@ -63,9 +63,14 @@ final class FindStockShortages
             return [];
         }
 
-        return array_map(
-            intval(...),
-            $query->whereKey($ids)->whereNotNull('stock_quantity')->pluck('stock_quantity', 'id')->all(),
-        );
+        $counts = [];
+
+        foreach ($query->whereKey($ids)->whereNotNull('stock_quantity')->get(['id', 'stock_quantity']) as $row) {
+            if ($row->stock_quantity !== null) {
+                $counts[$row->id] = $row->stock_quantity;
+            }
+        }
+
+        return $counts;
     }
 }

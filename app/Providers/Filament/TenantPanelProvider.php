@@ -41,7 +41,7 @@ class TenantPanelProvider extends PanelProvider
             ->id(FilamentPanel::Tenant->value)
             ->path(FilamentPanel::Tenant->path())
             ->tenant(Tenant::class, slugAttribute: 'slug')
-            ->tenantDomain('{tenant:slug}.'.config('app.domain'))
+            ->tenantDomain('{tenant:slug}.'.config()->string('app.domain'))
             ->login(Login::class)
             ->brandName(fn (): string => $this->brandName())
             ->brandLogo(fn (): View => view('filament.brand', [
@@ -100,6 +100,12 @@ class TenantPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): View => view('filament.number-inputs'),
+            )
+            // A request that fails on the server shows a notification rather
+            // than the raw error page in a modal.
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): View => view('filament.request-failure'),
             )
             // The language this panel is worked in. Menu names come out of
             // translated columns, so this has to be a server round trip.

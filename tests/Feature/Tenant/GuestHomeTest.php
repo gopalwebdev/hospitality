@@ -22,7 +22,7 @@ function homeUrl(Tenant $tenant): string
 
 function tileUrl(Tenant $tenant, HomeTile $tile, string $suffix = ''): string
 {
-    return 'http://'.$tenant->slug.'.hospitality.test/tiles/'.$tile->getKey().$suffix;
+    return 'http://'.$tenant->slug.'.hospitality.test/tiles/'.$tile->id.$suffix;
 }
 
 /*
@@ -33,7 +33,7 @@ function tileUrl(Tenant $tenant, HomeTile $tile, string $suffix = ''): string
 
 it('shows the tiles in the order the tenant arranged them', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
 
     $second = HomeTile::factory()->openingMenu($menu)->inRow($row)->create([
@@ -51,15 +51,15 @@ it('shows the tiles in the order the tenant arranged them', function (): void {
             ->component('home')
             ->has('rows', 1)
             ->has('rows.0.tiles', 2)
-            ->where('rows.0.tiles.0.id', $first->getKey())
+            ->where('rows.0.tiles.0.id', $first->id)
             ->where('rows.0.tiles.0.label', 'Room Service')
-            ->where('rows.0.tiles.1.id', $second->getKey()),
+            ->where('rows.0.tiles.1.id', $second->id),
         );
 });
 
 it('shows the rows in the order the tenant arranged them', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $second = HomeRow::factory()->ofTenant($tenant)->titled('Offers')->create(['position' => 2]);
     $first = HomeRow::factory()->ofTenant($tenant)->create(['position' => 1]);
@@ -71,16 +71,16 @@ it('shows the rows in the order the tenant arranged them', function (): void {
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->has('rows', 2)
-            ->where('rows.0.id', $first->getKey())
+            ->where('rows.0.id', $first->id)
             ->where('rows.0.title', null)
-            ->where('rows.1.id', $second->getKey())
+            ->where('rows.1.id', $second->id)
             ->where('rows.1.title', 'Offers'),
         );
 });
 
 it('sends each row the shape its layout is drawn at', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $row = HomeRow::factory()->ofTenant($tenant)->layout(HomeRowLayout::Links)->create();
 
     HomeTile::factory()->linkingTo('https://instagram.com/spice')->inRow($row)->create();
@@ -101,7 +101,7 @@ it('sends each row the shape its layout is drawn at', function (): void {
 
 it('leaves a hidden row off the home screen', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $showing = HomeRow::factory()->ofTenant($tenant)->create();
     $hidden = HomeRow::factory()->ofTenant($tenant)->hidden()->create();
@@ -117,7 +117,7 @@ it('leaves a hidden row off the home screen', function (): void {
 
 it('drops a row once every tile in it leads nowhere', function (): void {
     $tenant = Tenant::factory()->create();
-    $hiddenMenu = Menu::factory()->hidden()->create(['tenant_id' => $tenant->getKey()]);
+    $hiddenMenu = Menu::factory()->hidden()->create(['tenant_id' => $tenant->id]);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
 
     // An empty band is worse than no band: it reads as something that failed
@@ -131,7 +131,7 @@ it('drops a row once every tile in it leads nowhere', function (): void {
 
 it('leaves a hidden tile off the home screen', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
 
     HomeTile::factory()->openingMenu($menu)->inRow($row)->create(['label' => [Locale::English->value => 'Showing']]);
@@ -145,8 +145,8 @@ it('leaves a hidden tile off the home screen', function (): void {
 
 it('drops a tile whose menu has been taken down', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $hiddenMenu = Menu::factory()->hidden()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $hiddenMenu = Menu::factory()->hidden()->create(['tenant_id' => $tenant->id]);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
 
     // The record is still there and the foreign key is satisfied, so nothing is
@@ -158,13 +158,13 @@ it('drops a tile whose menu has been taken down', function (): void {
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
             ->has('rows.0.tiles', 1)
-            ->where('rows.0.tiles.0.id', $survivor->getKey()),
+            ->where('rows.0.tiles.0.id', $survivor->id),
         );
 });
 
 it('sends a menu tile to that menu and a PDF tile to its own page', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $row = HomeRow::factory()->ofTenant($tenant)->create();
     $menuTile = HomeTile::factory()->openingMenu($menu)->inRow($row)->create(['position' => 0]);
@@ -173,17 +173,17 @@ it('sends a menu tile to that menu and a PDF tile to its own page', function ():
     $this->get(homeUrl($tenant))
         ->assertOk()
         ->assertInertia(fn (AssertableInertia $page): AssertableInertia => $page
-            ->where('rows.0.tiles.0.id', $menuTile->getKey())
-            ->where('rows.0.tiles.0.href', route('guest.menus.show', ['tenant' => $tenant->slug, 'menu' => $menu->getKey()]))
+            ->where('rows.0.tiles.0.id', $menuTile->id)
+            ->where('rows.0.tiles.0.href', route('guest.menus.show', ['tenant' => $tenant->slug, 'menu' => $menu->id]))
             ->where('rows.0.tiles.0.isExternal', false)
-            ->where('rows.0.tiles.1.id', $pdfTile->getKey())
-            ->where('rows.0.tiles.1.href', route('guest.tiles.show', ['tenant' => $tenant->slug, 'tile' => $pdfTile->getKey()])),
+            ->where('rows.0.tiles.1.id', $pdfTile->id)
+            ->where('rows.0.tiles.1.href', route('guest.tiles.show', ['tenant' => $tenant->slug, 'tile' => $pdfTile->id])),
         );
 });
 
 it('sends no image url for a tile with no picture yet', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     HomeTile::factory()
         ->openingMenu($menu)
@@ -203,11 +203,11 @@ it('shows only this tenant\'s tiles', function (): void {
     $theirs = Tenant::factory()->create();
 
     HomeTile::factory()
-        ->openingMenu(Menu::factory()->create(['tenant_id' => $mine->getKey()]))
+        ->openingMenu(Menu::factory()->create(['tenant_id' => $mine->id]))
         ->create(['label' => [Locale::English->value => 'Mine']]);
 
     HomeTile::factory()
-        ->openingMenu(Menu::factory()->create(['tenant_id' => $theirs->getKey()]))
+        ->openingMenu(Menu::factory()->create(['tenant_id' => $theirs->id]))
         ->create(['label' => [Locale::English->value => 'Theirs']]);
 
     $this->get(homeUrl($mine))
@@ -225,7 +225,7 @@ it('shows only this tenant\'s tiles', function (): void {
 it('shows a PDF tile inside the app, with the file behind its own route', function (): void {
     $tenant = Tenant::factory()->create();
     $tile = HomeTile::factory()->showingPdf()->create([
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
         'label' => [Locale::English->value => 'Wine list'],
     ]);
 
@@ -238,7 +238,7 @@ it('shows a PDF tile inside the app, with the file behind its own route', functi
             ->where('title', 'Wine list')
             ->where('documentUrl', route('guest.tiles.document.show', [
                 'tenant' => $tenant->slug,
-                'tile' => $tile->getKey(),
+                'tile' => $tile->id,
             ])),
         );
 });
@@ -248,11 +248,11 @@ it('serves a tile\'s PDF inline off the private disk', function (): void {
 
     $tenant = Tenant::factory()->create();
     $path = Storage::disk('local')->putFile(
-        'home-tiles/'.$tenant->getKey(),
+        'home-tiles/'.$tenant->id,
         UploadedFile::fake()->create('wine.pdf', 8, 'application/pdf'),
-    );
+    ) ?: throw new LogicException('The fake disk refused the file.');
 
-    $tile = HomeTile::factory()->showingPdf($path)->create(['tenant_id' => $tenant->getKey()]);
+    $tile = HomeTile::factory()->showingPdf($path)->create(['tenant_id' => $tenant->id]);
 
     $this->get(tileUrl($tenant, $tile, '/document'))
         ->assertOk()
@@ -263,11 +263,11 @@ it('serves a tile\'s picture off the private disk', function (): void {
     Storage::fake('local');
 
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $path = Storage::disk('local')->putFile(
-        'home-tiles/'.$tenant->getKey(),
+        'home-tiles/'.$tenant->id,
         UploadedFile::fake()->image('tile.jpg'),
-    );
+    ) ?: throw new LogicException('The fake disk refused the file.');
 
     $tile = HomeTile::factory()->openingMenu($menu)->create(['image_path' => $path]);
 
@@ -279,7 +279,7 @@ it('404s a file whose upload has gone missing', function (): void {
 
     $tenant = Tenant::factory()->create();
     $tile = HomeTile::factory()->showingPdf('home-tiles/1/vanished.pdf')->create([
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
     ]);
 
     $this->get(tileUrl($tenant, $tile, '/document'))->assertNotFound();
@@ -292,11 +292,11 @@ it('refuses a tile that is not this tenant\'s', function (): void {
     $theirs = Tenant::factory()->create();
 
     $path = Storage::disk('local')->putFile(
-        'home-tiles/'.$theirs->getKey(),
+        'home-tiles/'.$theirs->id,
         UploadedFile::fake()->create('secret.pdf', 8, 'application/pdf'),
-    );
+    ) ?: throw new LogicException('The fake disk refused the file.');
 
-    $theirTile = HomeTile::factory()->showingPdf($path)->create(['tenant_id' => $theirs->getKey()]);
+    $theirTile = HomeTile::factory()->showingPdf($path)->create(['tenant_id' => $theirs->id]);
 
     // The tenant arrives in the domain rather than the path, so scoped
     // bindings do not cover it: editing the id in the URL would otherwise read
@@ -308,7 +308,7 @@ it('refuses a tile that is not this tenant\'s', function (): void {
 
 it('refuses a hidden tile\'s page and files', function (): void {
     $tenant = Tenant::factory()->create();
-    $tile = HomeTile::factory()->showingPdf()->hidden()->create(['tenant_id' => $tenant->getKey()]);
+    $tile = HomeTile::factory()->showingPdf()->hidden()->create(['tenant_id' => $tenant->id]);
 
     $this->get(tileUrl($tenant, $tile))->assertNotFound();
     $this->get(tileUrl($tenant, $tile, '/document'))->assertNotFound();
@@ -316,7 +316,7 @@ it('refuses a hidden tile\'s page and files', function (): void {
 
 it('refuses a menu tile\'s document page, which it has none of', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $tile = HomeTile::factory()->openingMenu($menu)->create();
 
     $this->get(tileUrl($tenant, $tile))->assertNotFound();
@@ -324,7 +324,7 @@ it('refuses a menu tile\'s document page, which it has none of', function (): vo
 
 it('takes a tenant\'s whole storefront offline when it is switched off', function (): void {
     $tenant = Tenant::factory()->create(['is_active' => false]);
-    $tile = HomeTile::factory()->showingPdf()->create(['tenant_id' => $tenant->getKey()]);
+    $tile = HomeTile::factory()->showingPdf()->create(['tenant_id' => $tenant->id]);
 
     $this->get(homeUrl($tenant))->assertNotFound();
     $this->get(tileUrl($tenant, $tile))->assertNotFound();

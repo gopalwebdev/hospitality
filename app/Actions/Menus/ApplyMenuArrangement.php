@@ -38,7 +38,7 @@ class ApplyMenuArrangement
      */
     public static function railKey(MenuRail $rail): string
     {
-        return $rail->type->isOnEveryMenu() ? $rail->type->value : 'rail-'.$rail->getKey();
+        return $rail->type->isOnEveryMenu() ? $rail->type->value : 'rail-'.$rail->id;
     }
 
     /**
@@ -78,11 +78,11 @@ class ApplyMenuArrangement
                 $rank,
                 static fn (MenuRail|MenuCategory $row): string => $row instanceof MenuRail
                     ? static::railKey($row)
-                    : static::categoryKey($row->getKey()),
+                    : static::categoryKey($row->id),
             );
 
             foreach ($categories->whereNotNull('parent_id')->groupBy('parent_id') as $children) {
-                $this->renumber($children->all(), $rank, static fn (MenuCategory $child): string => static::categoryKey($child->getKey()));
+                $this->renumber($children->all(), $rank, static fn (MenuCategory $child): string => static::categoryKey($child->id));
             }
         });
     }

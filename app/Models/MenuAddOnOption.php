@@ -103,7 +103,7 @@ class MenuAddOnOption extends Model
      * admin's own switch — so restocking brings back an option they left on,
      * and never one they turned off.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeAvailable(Builder $query): void
     {
@@ -112,7 +112,7 @@ class MenuAddOnOption extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeInMenuOrder(Builder $query): void
     {

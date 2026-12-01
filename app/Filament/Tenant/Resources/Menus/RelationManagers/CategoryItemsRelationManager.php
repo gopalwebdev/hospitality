@@ -5,6 +5,7 @@ namespace App\Filament\Tenant\Resources\Menus\RelationManagers;
 use App\Enums\Currency;
 use App\Enums\ItemAvailability;
 use App\Enums\MenuItemKind;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Tables\Reordering;
 use App\Filament\Tables\StockActions;
@@ -51,7 +52,7 @@ class CategoryItemsRelationManager extends RelationManager
 
     public function form(Schema $schema): Schema
     {
-        return MenuItemForm::configure($schema, categoryId: $this->category()->getKey());
+        return MenuItemForm::configure($schema, categoryId: $this->category()->id);
     }
 
     public function table(Table $table): Table
@@ -80,9 +81,9 @@ class CategoryItemsRelationManager extends RelationManager
                     // was changed. Created through the relationship instead, a
                     // different choice in that select would be quietly overruled.
                     ->using(fn (array $data): MenuItem => MenuItem::query()->create([
-                        ...MenuItemForm::storeNew($data),
+                        ...MenuItemForm::storeNew(FormData::fields($data)),
                         // At the bottom of its category, where whoever added it looks for it.
-                        'position' => ((int) MenuItem::query()->where('menu_category_id', $data['menu_category_id'])->max('position')) + 1,
+                        'position' => (is_numeric($last = MenuItem::query()->where('menu_category_id', $data['menu_category_id'])->max('position')) ? (int) $last : 0) + 1,
                     ]))
                     ->successNotificationTitle(__('panel.arrangement.item_created')),
             ])
@@ -166,8 +167,8 @@ class CategoryItemsRelationManager extends RelationManager
             ->tooltip(__('panel.arrangement.edit'))
             ->slideOver()
             ->modalWidth(Width::Full)
-            ->mutateRecordDataUsing(fn (array $data, MenuItem $record): array => MenuItemForm::fill($data, $record))
-            ->using(fn (array $data, MenuItem $record): MenuItem => MenuItemForm::update($record, $data));
+            ->mutateRecordDataUsing(fn (array $data, MenuItem $record): array => MenuItemForm::fill(FormData::fields($data), $record))
+            ->using(fn (array $data, MenuItem $record): MenuItem => MenuItemForm::update($record, FormData::fields($data)));
     }
 
     private function category(): MenuCategory

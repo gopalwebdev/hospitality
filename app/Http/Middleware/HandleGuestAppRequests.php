@@ -130,7 +130,7 @@ class HandleGuestAppRequests extends Middleware
     private function themeFor(?Tenant $tenant, Request $request): array
     {
         return [
-            'name' => $tenant->name ?? config('app.name'),
+            'name' => $tenant->name ?? config()->string('app.name'),
             'appearance' => $this->appearanceFor($request)->value,
         ];
     }

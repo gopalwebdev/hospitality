@@ -22,10 +22,10 @@ class MenuCategoryFactory extends Factory
         // capped a test at ten categories, fewer when a menu had drawn one of
         // the same words: Faker keeps one pool per method, shared by every
         // factory, so a menu called "Desserts" took that word from here too.
-        $name = fake()->randomElement([
+        $name = collect([
             'Starters', 'Soups', 'Biryani', 'Breads', 'Curries',
             'Rice', 'Desserts', 'Beverages', 'Tandoori', 'Chinese',
-        ]).' '.fake()->unique()->numberBetween(1, 9999);
+        ])->random().' '.fake()->unique()->numberBetween(1, 9999);
 
         return [
             // The tenant is chosen first and the menu follows it, rather
@@ -35,7 +35,7 @@ class MenuCategoryFactory extends Factory
             'tenant_id' => Tenant::factory(),
             'menu_id' => fn (array $attributes): int => Menu::factory()
                 ->create(['tenant_id' => $attributes['tenant_id']])
-                ->getKey(),
+                ->id,
             'name' => [Locale::English->value => $name],
             // Top level unless a state says otherwise: most categories are.
             'parent_id' => null,
@@ -77,7 +77,7 @@ class MenuCategoryFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'name' => [
-                Locale::English->value => $attributes['name'][Locale::English->value],
+                Locale::English->value => data_get($attributes, 'name.'.Locale::English->value),
                 Locale::Tamil->value => 'பிரிவு '.fake()->unique()->numberBetween(1, 9999),
             ],
         ]);

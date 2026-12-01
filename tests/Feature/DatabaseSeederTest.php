@@ -26,7 +26,7 @@ it('seeds exactly one product team owner', function (): void {
     $admins = User::query()->admins()->get();
 
     expect($admins)->toHaveCount(1)
-        ->and($admins->first()->email)->toBe(AdminSeeder::EMAIL);
+        ->and($admins->first()?->email)->toBe(AdminSeeder::EMAIL);
 });
 
 it('gives the product team owner no password to store', function (): void {
@@ -63,7 +63,7 @@ it('belongs the seeded owner to their tenant, not the product team', function ()
     Tenant::query()->get()->each(function (Tenant $tenant): void {
         $owner = $tenant->users()->role(Role::Owner->value)->firstOrFail();
 
-        expect($owner->tenant_id)->toBe($tenant->getKey())
+        expect($owner->tenant_id)->toBe($tenant->id)
             ->and($owner->belongsToProductTeam())->toBeFalse();
     });
 });
@@ -118,7 +118,7 @@ it('opens a way into every menu it seeds', function (): void {
         expect($menus)->toHaveCount(count($definition['menus']))
             ->and(
                 HomeTile::query()
-                    ->where('tenant_id', $tenant->getKey())
+                    ->where('tenant_id', $tenant->id)
                     ->where('action', HomeTileAction::Menu)
                     ->pluck('menu_id')
                     ->sort()
@@ -139,7 +139,7 @@ it('places every seeded menu\'s rails, never leaving menu_rails empty', function
 
     foreach (Tenant::query()->get() as $tenant) {
         foreach ($tenant->menus()->get() as $menu) {
-            expect(MenuRail::query()->where('menu_id', $menu->getKey())->exists())
+            expect(MenuRail::query()->where('menu_id', $menu->id)->exists())
                 ->toBeTrue("Expected {$menu->name} to have at least one placed rail.");
         }
     }
@@ -166,13 +166,13 @@ it('can be seeded again without duplicating anything', function (): void {
         // tenant, alongside its one tile per menu.
         expect($tenant->users()->count())->toBe($perTenant)
             ->and($tenant->settings()->count())->toBe(1)
-            ->and(HomeTile::query()->where('tenant_id', $tenant->getKey())->where('action', HomeTileAction::Menu)->count())->toBe(count($definition['menus']))
-            ->and(HomeTile::query()->where('tenant_id', $tenant->getKey())->count())->toBe(count($definition['menus']) + 3)
+            ->and(HomeTile::query()->where('tenant_id', $tenant->id)->where('action', HomeTileAction::Menu)->count())->toBe(count($definition['menus']))
+            ->and(HomeTile::query()->where('tenant_id', $tenant->id)->count())->toBe(count($definition['menus']) + 3)
             // Charges are matched on their English name the same way.
-            ->and($tenant->charges()->count())->toBe(count(TenantSeeder::CHARGES[$definition['slug']] ?? []))
+            ->and($tenant->charges()->count())->toBe(count(TenantSeeder::CHARGES[$definition['slug']]))
             // A rail is matched on its (menu, type) pair, which is exactly
             // as stable across a re-seed as an English name is.
-            ->and(MenuRail::query()->where('tenant_id', $tenant->getKey())->count())->toBe(
+            ->and(MenuRail::query()->where('tenant_id', $tenant->id)->count())->toBe(
                 array_sum(array_map(
                     static fn (string $card): int => count(TenantSeeder::CARDS[$card]['rails']),
                     $definition['menus'],
@@ -185,11 +185,11 @@ it('seeds a hotel whose room requests share a menu with things to order', functi
     $hotel = Tenant::query()->where('slug', 'seaview')->sole();
 
     $pillow = MenuItem::query()
-        ->where('tenant_id', $hotel->getKey())
+        ->where('tenant_id', $hotel->id)
         ->where('name->en', 'Extra Pillow')
         ->sole();
     $water = MenuItem::query()
-        ->where('tenant_id', $hotel->getKey())
+        ->where('tenant_id', $hotel->id)
         ->where('name->en', 'Water Bottle (1 L)')
         ->sole();
 
@@ -216,9 +216,9 @@ it('limits a seeded charge to the menus it names', function (): void {
     $roomRequests = $hotel->menus()->where('name->en', 'Room Requests')->sole();
 
     $chargesOn = fn (Menu $menu): int => Charge::query()
-        ->where('tenant_id', $hotel->getKey())
+        ->where('tenant_id', $hotel->id)
         ->active()
-        ->forMenu($menu->getKey())
+        ->forMenu($menu->id)
         ->count();
 
     // The room-service fee is added to what is brought to a room, and a pillow

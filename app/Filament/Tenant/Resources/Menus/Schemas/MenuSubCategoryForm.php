@@ -118,7 +118,7 @@ class MenuSubCategoryForm
             ->topLevel()
             ->inMenuOrder()
             ->get()
-            ->mapWithKeys(fn (MenuCategory $category): array => [$category->getKey() => $category->name])
+            ->mapWithKeys(fn (MenuCategory $category): array => [$category->id => $category->name])
             ->all());
     }
 
@@ -139,7 +139,7 @@ class MenuSubCategoryForm
             ->filter(fn (MenuCategory $category): bool => $category->isTopLevel()
                 && ($menuId === null || $category->menu_id === $menuId))
             ->mapWithKeys(fn (MenuCategory $category): array => [
-                $category->getKey() => $menuId === null
+                $category->id => $menuId === null
                     ? sprintf('%s · %s', $menus[$category->menu_id] ?? '', $category->name)
                     : $category->name,
             ])
@@ -158,7 +158,7 @@ class MenuSubCategoryForm
     public static function subCategoryOptions(?int $tenantId, ?int $menuId = null, ?int $parentId = null): array
     {
         $categories = self::tenantCategories($tenantId);
-        $names = $categories->mapWithKeys(fn (MenuCategory $category): array => [$category->getKey() => $category->name]);
+        $names = $categories->mapWithKeys(fn (MenuCategory $category): array => [$category->id => $category->name]);
         $menus = $menuId === null && $parentId === null ? MenuCategoryForm::menuOptions() : [];
 
         return $categories
@@ -168,7 +168,7 @@ class MenuSubCategoryForm
             ->mapWithKeys(function (MenuCategory $category) use ($names, $menus, $menuId, $parentId): array {
                 $branch = sprintf('%s › %s', $names->get($category->parent_id, ''), $category->name);
 
-                return [$category->getKey() => match (true) {
+                return [$category->id => match (true) {
                     $parentId !== null => $category->name,
                     $menuId !== null => $branch,
                     default => sprintf('%s · %s', $menus[$category->menu_id] ?? '', $branch),
@@ -219,7 +219,7 @@ class MenuSubCategoryForm
             // menu_id is not nullable and cascades, so a category always has a
             // menu — there is nothing to fall back to here.
             ->mapWithKeys(fn (MenuCategory $category): array => [
-                $category->getKey() => sprintf('%s · %s', $category->menu->name, $category->path()),
+                $category->id => sprintf('%s · %s', $category->menu->name, $category->path()),
             ])
             ->all());
     }

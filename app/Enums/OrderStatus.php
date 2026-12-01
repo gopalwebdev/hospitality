@@ -175,15 +175,13 @@ enum OrderStatus: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $status): array {
-                $options[$status->value] = $status->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $status) {
+            $options[$status->value] = $status->label();
+        }
+
+        return $options;
     }
 
     /**

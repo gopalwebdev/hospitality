@@ -31,7 +31,7 @@ beforeEach(function (): void {
 
 it('places a spread of orders against every seeded tenant, placed and cancelled alike', function (): void {
     foreach (Tenant::query()->get() as $tenant) {
-        $orders = Order::query()->where('tenant_id', $tenant->getKey())->get();
+        $orders = Order::query()->where('tenant_id', $tenant->id)->get();
 
         expect($orders)->not->toBeEmpty();
     }
@@ -47,8 +47,8 @@ it('splits every seeded order into equal halves, and names the state\'s half whe
     $state = Tenant::query()->where('slug', 'spice')->sole();
     $unionTerritory = Tenant::query()->where('slug', 'seaview')->sole();
 
-    $stateOrder = Order::query()->where('tenant_id', $state->getKey())->where('tax', '>', 0)->firstOrFail();
-    $unionTerritoryOrder = Order::query()->where('tenant_id', $unionTerritory->getKey())->where('tax', '>', 0)->firstOrFail();
+    $stateOrder = Order::query()->where('tenant_id', $state->id)->where('tax', '>', 0)->firstOrFail();
+    $unionTerritoryOrder = Order::query()->where('tenant_id', $unionTerritory->id)->where('tax', '>', 0)->firstOrFail();
 
     expect($stateOrder->cgst)->toBeGreaterThan(0)
         ->and($stateOrder->sgst)->toBeGreaterThan(0)
@@ -65,7 +65,7 @@ it('copies an item\'s HSN or SAC code onto the order line that ordered it', func
     // Water Bottle (1 L) carries an HSN code (App\Enums\ItemAvailability
     // aside, it is a sealed good, not a served drink) — see TenantSeeder::ROOM_REQUESTS.
     $line = OrderLine::query()
-        ->where('tenant_id', $tenant->getKey())
+        ->where('tenant_id', $tenant->id)
         ->where('name->en', 'Water Bottle (1 L)')
         ->firstOrFail();
 
@@ -73,7 +73,7 @@ it('copies an item\'s HSN or SAC code onto the order line that ordered it', func
 });
 
 it('records all four stock movement reasons across the seeded tenants', function (): void {
-    $reasons = StockMovement::query()->distinct()->pluck('reason')->map(fn (StockMovementReason $reason): string => $reason->value)->sort()->values()->all();
+    $reasons = StockMovement::query()->distinct()->get(['reason'])->map(fn (StockMovement $movement): string => $movement->reason->value)->sort()->values()->all();
 
     expect($reasons)->toBe([
         StockMovementReason::Count->value,

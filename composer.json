@@ -14,6 +14,7 @@
         "laravel/octane": "^2.26",
         "laravel/tinker": "^3.2.0",
         "laravel/wayfinder": "^0.1.23",
+        "league/flysystem-aws-s3-v3": "^3.35",
         "spatie/laravel-permission": "^8.5",
         "spatie/laravel-translatable": "^6.15.0",
         "symfony/brevo-mailer": "^8.1.10",

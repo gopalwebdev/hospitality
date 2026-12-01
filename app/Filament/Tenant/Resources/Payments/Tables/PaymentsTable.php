@@ -4,6 +4,7 @@ namespace App\Filament\Tenant\Resources\Payments\Tables;
 
 use App\Actions\Payments\VoidPayment;
 use App\Enums\PaymentMethod;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Models\Payment;
 use App\Models\PaymentDevice;
@@ -110,11 +111,11 @@ class PaymentsTable
                     ])
                     ->query(fn (Builder $query, array $data): Builder => $query
                         ->when(
-                            $data['paid_from'] ?? null,
+                            FormData::text($data, 'paid_from'),
                             fn (Builder $dated, string $date): Builder => $dated->whereDate('paid_at', '>=', $date),
                         )
                         ->when(
-                            $data['paid_until'] ?? null,
+                            FormData::text($data, 'paid_until'),
                             fn (Builder $dated, string $date): Builder => $dated->whereDate('paid_at', '<=', $date),
                         )),
             ])
@@ -153,7 +154,7 @@ class PaymentsTable
             ->authorize('void')
             ->visible(fn (Payment $record): bool => ! $record->isVoided())
             ->requiresConfirmation()
-            ->modalHeading(fn (Payment $record): string => (string) __('panel.payments.void_heading', ['number' => $record->getKey()]))
+            ->modalHeading(fn (Payment $record): string => (string) __('panel.payments.void_heading', ['number' => $record->id]))
             ->modalDescription(__('panel.payments.void_warning'))
             ->modalSubmitActionLabel(__('panel.payments.void'))
             ->schema([
@@ -167,7 +168,7 @@ class PaymentsTable
                 try {
                     app(VoidPayment::class)(
                         $record,
-                        filled($data['reason'] ?? null) ? (string) $data['reason'] : null,
+                        FormData::text($data, 'reason'),
                         $user instanceof User ? $user : null,
                     );
                 } catch (LogicException $exception) {
@@ -211,7 +212,8 @@ class PaymentsTable
         return once(fn (): array => PaymentDevice::query()
             ->where('tenant_id', $tenantId)
             ->orderBy('position')
-            ->pluck('name', 'id')
+            ->get(['id', 'name'])
+            ->mapWithKeys(fn (PaymentDevice $device): array => [$device->id => $device->name])
             ->all());
     }
 }

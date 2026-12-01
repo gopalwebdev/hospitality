@@ -90,7 +90,7 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeWithEmail(Builder $query, string $email): void
     {
@@ -106,7 +106,7 @@ class User extends Authenticatable implements FilamentUser, HasTenants
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeAdmins(Builder $query): void
     {

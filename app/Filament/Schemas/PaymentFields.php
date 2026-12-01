@@ -120,7 +120,8 @@ final class PaymentFields
             ->active()
             ->forMethod($method)
             ->orderBy('position')
-            ->pluck('name', 'id')
+            ->get(['id', 'name'])
+            ->mapWithKeys(fn (PaymentDevice $device): array => [$device->id => $device->name])
             ->all());
     }
 }

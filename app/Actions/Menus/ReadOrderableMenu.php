@@ -9,6 +9,7 @@ use App\Models\MenuCategory;
 use App\Models\MenuCombo;
 use App\Models\MenuItem;
 use App\Models\MenuItemAddOnGroup;
+use Illuminate\Contracts\Database\Query\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -65,19 +66,19 @@ final readonly class ReadOrderableMenu
             $sections[self::COMBO] ??= ['key' => self::COMBO, 'name' => __('panel.combos.plural'), 'tiles' => []];
             $sections[self::COMBO]['tiles'][] = [
                 'type' => self::COMBO,
-                'key' => self::COMBO.':'.$combo->getKey(),
+                'key' => self::COMBO.':'.$combo->id,
                 'model' => $combo,
                 'groupLinks' => [],
             ];
         }
 
         foreach ($categories as $category) {
-            $this->addSection($sections, (string) $category->getKey(), $category->name, $category->menuItems, $links, $groups);
+            $this->addSection($sections, (string) $category->id, $category->name, $category->menuItems, $links, $groups);
 
             foreach ($category->children as $child) {
                 // Named under its parent rather than nested: on a grid a bare
                 // "Vegetarian" says nothing about which section it divides.
-                $this->addSection($sections, (string) $child->getKey(), $category->name.' · '.$child->name, $child->menuItems, $links, $groups);
+                $this->addSection($sections, (string) $child->id, $category->name.' · '.$child->name, $child->menuItems, $links, $groups);
             }
         }
 
@@ -108,7 +109,7 @@ final readonly class ReadOrderableMenu
 
             $tiles[] = [
                 'type' => self::ITEM,
-                'key' => self::ITEM.':'.$item->getKey(),
+                'key' => self::ITEM.':'.$item->id,
                 'model' => $item,
                 'groupLinks' => $itemLinks,
             ];
@@ -136,7 +137,7 @@ final readonly class ReadOrderableMenu
     {
         $offered = [];
 
-        foreach ($links[$item->getKey()] ?? [] as $link) {
+        foreach ($links[$item->id] ?? [] as $link) {
             $group = $groups->get($link['id']);
 
             if (! $group instanceof MenuAddOnGroup) {
@@ -217,7 +218,7 @@ final readonly class ReadOrderableMenu
             ->whereIn('availability', ItemAvailability::orderableValues())
             // A combo has no count of its own and draws on its items', so one
             // holding a counted item with none left cannot be had either.
-            ->whereDoesntHave('comboItems.menuItem', fn ($item) => $item->where('stock_quantity', 0))
+            ->whereDoesntHave('comboItems.menuItem', fn (Builder $item) => $item->where('stock_quantity', 0))
             ->inMenuOrder()
             ->get();
     }
@@ -252,7 +253,7 @@ final readonly class ReadOrderableMenu
     private function groupLinksByItem(array $items): array
     {
         $itemIds = array_values(array_unique(array_map(
-            static fn (MenuItem $item): int => $item->getKey(),
+            static fn (MenuItem $item): int => $item->id,
             $items,
         )));
 
@@ -301,7 +302,7 @@ final readonly class ReadOrderableMenu
                 ->available()
                 ->inMenuOrder()])
             ->get()
-            ->keyBy(fn (MenuAddOnGroup $group): int => $group->getKey());
+            ->keyBy(fn (MenuAddOnGroup $group): int => $group->id);
     }
 
     /**

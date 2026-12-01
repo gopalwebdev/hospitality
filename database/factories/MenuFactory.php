@@ -19,9 +19,9 @@ class MenuFactory extends Factory
     {
         // The number keeps the name unique; see MenuCategoryFactory for why the
         // word is not drawn with unique() too.
-        $name = fake()->randomElement([
+        $name = collect([
             'Lunch', 'Dinner', 'Breakfast', 'Drinks', 'Desserts', 'Weekend Special',
-        ]).' '.fake()->unique()->numberBetween(1, 9999);
+        ])->random().' '.fake()->unique()->numberBetween(1, 9999);
 
         // English only by default: a menu with no Tamil copy yet is the normal
         // state of a tenant that has just been onboarded, and the guest app
@@ -46,7 +46,7 @@ class MenuFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'name' => [
-                Locale::English->value => $attributes['name'][Locale::English->value],
+                Locale::English->value => data_get($attributes, 'name.'.Locale::English->value),
                 Locale::Tamil->value => 'மெனு '.fake()->unique()->numberBetween(1, 9999),
             ],
         ]);

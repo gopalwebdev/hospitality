@@ -12,6 +12,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Utilities\Set;
 use Illuminate\Database\Eloquent\Model;
+use InvalidArgumentException;
 
 /**
  * The inputs behind a price: what it costs, what it used to, its GST rate, and how many one order may hold.
@@ -136,7 +137,10 @@ final class PricingFields
             // An edit opens on the code the record was filled from, worked out
             // from what it stored rather than from a column nothing keeps.
             ->formatStateUsing(fn (mixed $state, ?Model $record): ?int => $record instanceof Model
-                ? self::taxCodeIdFor($record->getAttribute('hsn_sac_code'), $record->getAttribute('tax_rate'))
+                ? self::taxCodeIdFor(
+                    is_string($code = $record->getAttribute('hsn_sac_code')) ? $code : null,
+                    is_int($rate = $record->getAttribute('tax_rate')) ? $rate : null,
+                )
                 : null);
     }
 
@@ -145,7 +149,7 @@ final class PricingFields
      */
     public static function applyTaxCode(mixed $state, Set $set): void
     {
-        $taxCode = blank($state) ? null : TaxCode::query()->find((int) $state);
+        $taxCode = is_numeric($state) ? TaxCode::query()->find((int) $state) : null;
 
         $set('tax_rate_percentage', $taxCode instanceof TaxCode ? self::toPercentage($taxCode->tax_rate) : null);
         $set('hsn_sac_code', $taxCode?->code);
@@ -171,7 +175,7 @@ final class PricingFields
             ->orderBy('code')
             ->get()
             ->mapWithKeys(fn (TaxCode $taxCode): array => [
-                $taxCode->getKey() => sprintf('%s · %s — %s', $taxCode->code, self::formatRate($taxCode->tax_rate), $taxCode->description),
+                $taxCode->id => sprintf('%s · %s — %s', $taxCode->code, self::formatRate($taxCode->tax_rate), $taxCode->description),
             ])
             ->all());
     }
@@ -195,7 +199,8 @@ final class PricingFields
             ->availableTo($tenant)
             ->where('code', $code)
             ->where('tax_rate', $rate)
-            ->value('id');
+            ->first(['id'])
+            ?->id;
     }
 
     /**
@@ -225,7 +230,7 @@ final class PricingFields
             ->minValue(1)
             ->maxValue(99)
             ->placeholder(__('panel.items.no_limit'))
-            ->dehydrateStateUsing(fn (mixed $state): ?int => blank($state) ? null : (int) $state);
+            ->dehydrateStateUsing(fn (mixed $state): ?int => is_numeric($state) ? (int) $state : null);
     }
 
     /**
@@ -249,16 +254,16 @@ final class PricingFields
     {
         $currency ??= self::currency();
 
-        $data['price'] = $currency->toMinorUnits($data['price'] ?? 0);
+        $data['price'] = $currency->toMinorUnits(self::typedNumber($data['price'] ?? null));
 
         $data['original_price'] = blank($data['original_price'] ?? null)
             ? null
-            : $currency->toMinorUnits($data['original_price']);
+            : $currency->toMinorUnits(self::typedNumber($data['original_price']));
 
         if (array_key_exists('tax_rate_percentage', $data)) {
             $data['tax_rate'] = blank($data['tax_rate_percentage'])
                 ? null
-                : self::toBasisPoints($data['tax_rate_percentage']);
+                : self::toBasisPoints(self::typedNumber($data['tax_rate_percentage'] ?? null));
         }
 
         unset($data['tax_rate_percentage']);
@@ -278,17 +283,54 @@ final class PricingFields
     {
         $currency ??= self::currency();
 
-        $data['price'] = $currency->toMajorUnits((int) ($data['price'] ?? 0));
+        $data['price'] = $currency->toMajorUnits(self::storedInteger($data['price'] ?? 0));
 
         $data['original_price'] = blank($data['original_price'] ?? null)
             ? null
-            : $currency->toMajorUnits((int) $data['original_price']);
+            : $currency->toMajorUnits(self::storedInteger($data['original_price']));
 
         $data['tax_rate_percentage'] = blank($data['tax_rate'] ?? null)
             ? null
-            : self::toPercentage((int) $data['tax_rate']);
+            : self::toPercentage(self::storedInteger($data['tax_rate']));
 
         return $data;
+    }
+
+    /**
+     * A number typed into a form, ready for toMinorUnits() or toBasisPoints().
+     *
+     * Blank reads as zero, as it always has; anything else that is not a
+     * number is refused rather than quietly stored as nothing.
+     */
+    public static function typedNumber(mixed $value): float|int|string
+    {
+        if (blank($value)) {
+            return 0;
+        }
+
+        if (is_numeric($value)) {
+            return $value;
+        }
+
+        throw new InvalidArgumentException(sprintf('Expected a number, got %s.', get_debug_type($value)));
+    }
+
+    /**
+     * A stored whole number (minor units, basis points) read back for a form.
+     *
+     * Blank reads as zero; anything that is not a number is refused.
+     */
+    public static function storedInteger(mixed $value): int
+    {
+        if (blank($value)) {
+            return 0;
+        }
+
+        if (is_numeric($value)) {
+            return (int) $value;
+        }
+
+        throw new InvalidArgumentException(sprintf('Expected a whole number, got %s.', get_debug_type($value)));
     }
 
     /**

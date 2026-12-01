@@ -5,11 +5,13 @@ use App\Http\Controllers\PanelProgressiveWebAppController;
 use App\Http\Controllers\PanelSignInController;
 use App\Http\Controllers\Preferences\UpdateLanguageController;
 use Illuminate\Support\Facades\Route;
+use Inertia\Inertia;
+use Inertia\Response;
 
 // Subdomain routes first: an unconstrained route would otherwise swallow them.
 require __DIR__.'/tenant.php';
 
-Route::inertia('/', 'welcome')->name('home');
+Route::get('/', fn (): Response => Inertia::render('welcome'))->name('home');
 
 /*
  * The way into the product team's panel. The panel itself lives under

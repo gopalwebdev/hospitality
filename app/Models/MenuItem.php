@@ -179,7 +179,7 @@ class MenuItem extends Model
     /**
      * What a guest may order right now: available, under showing categories, on a showing menu.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeOrderable(Builder $query): void
     {
@@ -192,7 +192,7 @@ class MenuItem extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeInMenuOrder(Builder $query): void
     {
@@ -200,7 +200,7 @@ class MenuItem extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeOnMenu(Builder $query, int $menuId): void
     {
@@ -208,7 +208,7 @@ class MenuItem extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeFeaturedOnMenu(Builder $query, int $menuId): void
     {
@@ -218,7 +218,7 @@ class MenuItem extends Model
     /**
      * The order of the featured rail, separate from an item's place in its category.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeInFeaturedOrder(Builder $query): void
     {

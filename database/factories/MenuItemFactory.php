@@ -9,6 +9,7 @@ use App\Enums\MenuItemKind;
 use App\Models\MenuCategory;
 use App\Models\MenuItem;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Arr;
 
 /**
  * @extends Factory<MenuItem>
@@ -29,7 +30,7 @@ class MenuItemFactory extends Factory
             'menu_category_id' => $category,
             'tenant_id' => fn (array $attributes): int => MenuCategory::query()
                 ->whereKey($attributes['menu_category_id'])
-                ->value('tenant_id'),
+                ->firstOrFail(['tenant_id'])->tenant_id,
             'name' => [$english => ucfirst(fake()->unique()->word()).' '.fake()->unique()->numberBetween(1, 9999)],
             'description' => [$english => fake()->sentence()],
             'price' => fake()->numberBetween(5000, 90000),
@@ -98,7 +99,7 @@ class MenuItemFactory extends Factory
     public function discounted(?int $compareAt = null): static
     {
         return $this->state(fn (array $attributes): array => [
-            'original_price' => $compareAt ?? $attributes['price'] + 5000,
+            'original_price' => $compareAt ?? Arr::integer($attributes, 'price') + 5000,
         ]);
     }
 
@@ -141,11 +142,11 @@ class MenuItemFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'name' => [
-                Locale::English->value => $attributes['name'][Locale::English->value],
+                Locale::English->value => data_get($attributes, 'name.'.Locale::English->value),
                 Locale::Tamil->value => 'பொருள் '.fake()->unique()->numberBetween(1, 9999),
             ],
             'description' => [
-                Locale::English->value => $attributes['description'][Locale::English->value],
+                Locale::English->value => data_get($attributes, 'description.'.Locale::English->value),
                 Locale::Tamil->value => 'ஒரு நல்ல தேர்வு.',
             ],
         ]);

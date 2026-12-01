@@ -220,7 +220,7 @@ class Menu extends Model
     /**
      * Not filtered by the service window: a finished breakfast menu still shows, marked with its hours.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeActive(Builder $query): void
     {
@@ -230,7 +230,7 @@ class Menu extends Model
     /**
      * Menus are not put in order by hand, so a list of them reads alphabetically, in English.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeByName(Builder $query): void
     {

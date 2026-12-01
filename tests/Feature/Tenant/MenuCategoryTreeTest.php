@@ -22,9 +22,12 @@ use App\Models\MenuRail;
 use App\Models\Tenant;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
+use Filament\Forms\Components\Select;
+use Filament\Tables\Filters\SelectFilter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Js;
+use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -47,14 +50,18 @@ function categoryNamed(string $name): MenuCategory
  * Open the menu page: the outline a menu is arranged on.
  *
  * Its rails, categories and sub-categories are the rows of this one table — see MenuArrangementTable.
+ *
+ * @return Testable<Component>
  */
 function arrangementOf(Menu $menu): Testable
 {
-    return Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()]);
+    return Livewire::test(ArrangeMenu::class, ['record' => $menu->id]);
 }
 
 /**
  * Open the table a category's row opens, where its items are ordered, added, edited and deleted.
+ *
+ * @return Testable<Component>
  */
 function itemsOf(MenuCategory $category): Testable
 {
@@ -63,6 +70,8 @@ function itemsOf(MenuCategory $category): Testable
 
 /**
  * Open the table the Featured items row opens.
+ *
+ * @return Testable<Component>
  */
 function featuredOf(Menu $menu): Testable
 {
@@ -74,7 +83,7 @@ function featuredOf(Menu $menu): Testable
  */
 function categoryRow(MenuCategory $category): string
 {
-    return 'category-'.$category->getKey();
+    return 'category-'.$category->id;
 }
 
 /*
@@ -89,14 +98,14 @@ function categoryRow(MenuCategory $category): string
 
 it('subdivides a category from the menu page', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     arrangementOf($menu)
         ->callAction(TestAction::make('createSubCategory')->table(categoryRow($category)), [
-            'parent_id' => $category->getKey(),
+            'parent_id' => $category->id,
             'name' => [Locale::English->value => 'Chicken', Locale::Tamil->value => 'சிக்கன்'],
             'is_active' => true,
         ])
@@ -106,16 +115,16 @@ it('subdivides a category from the menu page', function (): void {
 
     // The menu and the tenant are both derived rather than typed: the
     // relation sets menu_id, and MenuCategoryObserver takes the tenant.
-    expect($subCategory->parent_id)->toBe($category->getKey())
-        ->and($subCategory->menu_id)->toBe($menu->getKey())
-        ->and($subCategory->tenant_id)->toBe($tenant->getKey())
+    expect($subCategory->parent_id)->toBe($category->id)
+        ->and($subCategory->menu_id)->toBe($menu->id)
+        ->and($subCategory->tenant_id)->toBe($tenant->id)
         ->and($subCategory->isSubCategory())->toBeTrue()
         ->and($subCategory->getTranslation('name', Locale::Tamil->value))->toBe('சிக்கன்');
 });
 
 it('opens its modals the way the browser asks for them', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -136,7 +145,7 @@ it('opens its modals the way the browser asks for them', function (): void {
         ->toContain('mountAction(\'open\', {}, '.Js::from(['recordKey' => categoryRow($category), 'table' => true]).')');
 
     // And the mount those handlers make really does open the modal.
-    $page = Livewire::test(ArrangeMenu::class, ['record' => $menu->getKey()])
+    $page = Livewire::test(ArrangeMenu::class, ['record' => $menu->id])
         ->call('mountAction', 'createCategory', [], ['table' => true]);
 
     expect($page->get('mountedActions'))->toHaveCount(1);
@@ -148,7 +157,7 @@ it('opens its modals the way the browser asks for them', function (): void {
 
 it('redraws the arrangement from what was saved once an action has run', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $renamed = MenuCategory::factory()->inMenu($menu)->create(['name' => [Locale::English->value => 'Starters']]);
     $deleted = MenuCategory::factory()->inMenu($menu)->create(['name' => [Locale::English->value => 'Doomed']]);
 
@@ -164,7 +173,8 @@ it('redraws the arrangement from what was saved once an action has run', functio
         ])
         ->assertHasNoActionErrors();
 
-    expect($page->html())->toContain('Appetisers')->not->toContain('Starters');
+    expect($page->html())->toContain('Appetisers')
+        ->and($page->html())->not->toContain('Starters');
 
     $page->callAction(TestAction::make('delete')->table(categoryRow($deleted)));
 
@@ -173,7 +183,7 @@ it('redraws the arrangement from what was saved once an action has run', functio
 
 it('adds a category to the end of the menu rather than the top', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     MenuCategory::factory()->inMenu($menu)->create(['position' => 0]);
     $last = MenuCategory::factory()->inMenu($menu)->create(['position' => 1]);
 
@@ -193,7 +203,7 @@ it('adds a category to the end of the menu rather than the top', function (): vo
 
 it('deletes a category from the arrangement, its branch with it', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $subCategory = MenuCategory::factory()->under($category)->create();
     $menuItem = MenuItem::factory()->inCategory($subCategory)->create();
@@ -204,14 +214,14 @@ it('deletes a category from the arrangement, its branch with it', function (): v
 
     // The subdivisions and the items go with it, by the cascades on the
     // foreign keys rather than by anything this action does.
-    expect(MenuCategory::query()->withoutGlobalScopes()->whereKey($category->getKey())->exists())->toBeFalse()
-        ->and(MenuCategory::query()->withoutGlobalScopes()->whereKey($subCategory->getKey())->exists())->toBeFalse()
-        ->and(MenuItem::query()->withoutGlobalScopes()->whereKey($menuItem->getKey())->exists())->toBeFalse();
+    expect(MenuCategory::query()->withoutGlobalScopes()->whereKey($category->id)->exists())->toBeFalse()
+        ->and(MenuCategory::query()->withoutGlobalScopes()->whereKey($subCategory->id)->exists())->toBeFalse()
+        ->and(MenuItem::query()->withoutGlobalScopes()->whereKey($menuItem->id)->exists())->toBeFalse();
 });
 
 it('keeps the arrangement\'s own actions away from someone who may only read the menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $menuItem = MenuItem::factory()->inCategory($category)->create();
 
@@ -250,7 +260,7 @@ it('refuses a third level', function (): void {
 it('refuses a category that is its own parent', function (): void {
     $category = MenuCategory::factory()->create();
 
-    expect(fn () => $category->update(['parent_id' => $category->getKey()]))
+    expect(fn () => $category->update(['parent_id' => $category->id]))
         ->toThrow(LogicException::class, 'its own parent');
 });
 
@@ -259,16 +269,16 @@ it('separates the two levels for the two tables that show them', function (): vo
     $section = MenuCategory::factory()->inMenu($menu)->create();
     $subCategory = MenuCategory::factory()->under($section)->create();
 
-    expect($menu->categories()->pluck('id')->all())->toBe([$section->getKey()])
-        ->and($menu->subCategories()->pluck('id')->all())->toBe([$subCategory->getKey()])
+    expect($menu->categories()->pluck('id')->all())->toBe([$section->id])
+        ->and($menu->subCategories()->pluck('id')->all())->toBe([$subCategory->id])
         ->and($menu->menuCategories()->count())->toBe(2)
         ->and($section->isTopLevel())->toBeTrue()
-        ->and($section->children()->pluck('id')->all())->toBe([$subCategory->getKey()]);
+        ->and($section->children()->pluck('id')->all())->toBe([$subCategory->id]);
 });
 
 it('refuses a sub-category name the same category already uses', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     MenuCategory::factory()->under($category)->create(['name' => [Locale::English->value => 'Chicken']]);
 
@@ -276,7 +286,7 @@ it('refuses a sub-category name the same category already uses', function (): vo
 
     arrangementOf($menu)
         ->callAction(TestAction::make('createSubCategory')->table(categoryRow($category)), [
-            'parent_id' => $category->getKey(),
+            'parent_id' => $category->id,
             'name' => [Locale::English->value => 'Chicken'],
             'is_active' => true,
         ])
@@ -301,7 +311,7 @@ it('lets a section and a subdivision of one menu share a name', function (): voi
 
 it('refuses two sections of one menu with the same name', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     MenuCategory::factory()->inMenu($menu)->create(['name' => [Locale::English->value => 'Starters']]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -317,15 +327,15 @@ it('refuses two sections of one menu with the same name', function (): void {
 
 it('refuses a subdivision of a category on another menu, even around the form', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $onLunch = MenuCategory::factory()->inMenu($lunch)->create();
 
     // MenuCategoryObserver is what stops a branch straddling two menus.
     expect(fn () => MenuCategory::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'menu_id' => $dinner->getKey(),
-        'parent_id' => $onLunch->getKey(),
+        'tenant_id' => $tenant->id,
+        'menu_id' => $dinner->id,
+        'parent_id' => $onLunch->id,
     ]))->toThrow(LogicException::class, 'same menu as its parent');
 });
 
@@ -345,10 +355,10 @@ it('files an item under exactly one category, at either level', function (): voi
 
     // One column, so there is no pair to disagree — the whole reason the two
     // levels were merged into one table.
-    expect($direct->menu_category_id)->toBe($section->getKey())
-        ->and($nested->menu_category_id)->toBe($subCategory->getKey())
-        ->and($section->menuItems()->pluck('id')->all())->toBe([$direct->getKey()])
-        ->and($subCategory->menuItems()->pluck('id')->all())->toBe([$nested->getKey()]);
+    expect($direct->menu_category_id)->toBe($section->id)
+        ->and($nested->menu_category_id)->toBe($subCategory->id)
+        ->and($section->menuItems()->pluck('id')->all())->toBe([$direct->id])
+        ->and($subCategory->menuItems()->pluck('id')->all())->toBe([$nested->id]);
 });
 
 it('reads an item under the branch it sits on', function (): void {
@@ -362,7 +372,7 @@ it('reads an item under the branch it sits on', function (): void {
 
 it('names the branch an item sits on, at either level', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $section = MenuCategory::factory()->inMenu($menu)->create(['name' => [Locale::English->value => 'Biryani']]);
     $chicken = MenuCategory::factory()->under($section)->create(['name' => [Locale::English->value => 'Chicken']]);
 
@@ -379,14 +389,14 @@ it('names the branch an item sits on, at either level', function (): void {
         ->assertCanSeeTableRecords([$direct, $nested])
         ->assertSee('Biryani › Chicken');
 
-    expect($nested->fresh()->load('menuCategory.parent')->menuCategory->path())->toBe('Biryani › Chicken')
-        ->and($direct->fresh()->load('menuCategory.parent')->menuCategory->path())->toBe('Biryani');
+    expect($nested->fresh()?->load('menuCategory.parent')->menuCategory->path())->toBe('Biryani › Chicken')
+        ->and($direct->fresh()?->load('menuCategory.parent')->menuCategory->path())->toBe('Biryani');
 });
 
 it('filters items by menu, and by a category within it', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $drinks = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $drinks = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $starters = MenuCategory::factory()->inMenu($lunch)->create();
     $chicken = MenuCategory::factory()->under($starters)->create();
@@ -401,26 +411,26 @@ it('filters items by menu, and by a category within it', function (): void {
     // An item reaches its menu through its category, so the menu filter is a
     // relationship rather than a column of its own.
     Livewire::test(ListMenuItems::class)
-        ->filterTable('menu', $lunch->getKey())
+        ->filterTable('menu', $lunch->id)
         ->assertCanSeeTableRecords([$inStarters, $inChicken])
         ->assertCanNotSeeTableRecords([$inDrinks]);
 
     // A category brings the items of its sub-categories with it.
     Livewire::test(ListMenuItems::class)
-        ->filterTable('category', $starters->getKey())
+        ->filterTable('category', $starters->id)
         ->assertCanSeeTableRecords([$inStarters, $inChicken])
         ->assertCanNotSeeTableRecords([$inDrinks]);
 
     // A sub-category narrows to its own items.
     Livewire::test(ListMenuItems::class)
-        ->filterTable('sub_category', $chicken->getKey())
+        ->filterTable('sub_category', $chicken->id)
         ->assertCanSeeTableRecords([$inChicken])
         ->assertCanNotSeeTableRecords([$inStarters, $inDrinks]);
 });
 
 it('splits the items page into tabs by kind, by stock, by featuring and by diet mark', function (): void {
     $tenant = Tenant::factory()->create();
-    $category = MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))->create();
+    $category = MenuCategory::factory()->inMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))->create();
     $water = MenuItem::factory()->inCategory($category)->create(['diets' => [Diet::Vegetarian], 'is_featured' => true]);
     // Both marks, which is what most vegetarian items carry.
     $idli = MenuItem::factory()->inCategory($category)->marked(Diet::Vegetarian, Diet::Vegan)->create();
@@ -481,7 +491,7 @@ it('splits the items page into tabs by kind, by stock, by featuring and by diet 
 
     // Every badge, from one query. Filament hands a badge back as a string.
     // The diet counts overlap: the idli is counted as veg and as vegan.
-    expect(collect($page->instance()->getTabs())->map->getBadge()->all())->toEqual([
+    expect(collect(componentOf($page, ListMenuItems::class)->getTabs())->map->getBadge()->all())->toEqual([
         'all' => 6,
         'consumables' => 4,
         'goods' => 1,
@@ -497,7 +507,7 @@ it('splits the items page into tabs by kind, by stock, by featuring and by diet 
 
 it('offers only the chosen category\'s sub-categories once a category is filtered', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $starters = MenuCategory::factory()->inMenu($lunch)->create();
     $chicken = MenuCategory::factory()->under($starters)->create();
@@ -506,20 +516,17 @@ it('offers only the chosen category\'s sub-categories once a category is filtere
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    $offered = Livewire::test(ListMenuItems::class)
-        ->filterTable('category', $starters->getKey())
-        ->instance()
-        ->getTable()
-        ->getFilter('sub_category')
-        ->getOptions();
+    $filter = tableOf(Livewire::test(ListMenuItems::class)
+        ->filterTable('category', $starters->id))->getFilter('sub_category');
+    $offered = $filter instanceof SelectFilter ? $filter->getOptions() : [];
 
-    expect(array_keys($offered))->toBe([$chicken->getKey()]);
+    expect(array_keys($offered))->toBe([$chicken->id]);
 });
 
 it('offers only the chosen menu\'s categories once a menu is filtered', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $drinks = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $drinks = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $starters = MenuCategory::factory()->inMenu($lunch)->create();
     $chicken = MenuCategory::factory()->under($starters)->create();
@@ -527,24 +534,21 @@ it('offers only the chosen menu\'s categories once a menu is filtered', function
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    $offered = Livewire::test(ListMenuItems::class)
-        ->filterTable('menu', $lunch->getKey())
-        ->instance()
-        ->getTable()
-        ->getFilter('category')
-        ->getOptions();
+    $filter = tableOf(Livewire::test(ListMenuItems::class)
+        ->filterTable('menu', $lunch->id))->getFilter('category');
+    $offered = $filter instanceof SelectFilter ? $filter->getOptions() : [];
 
     // Only the chosen menu's top level, and nothing from the other menu — the
     // menu filter has already excluded those rows. Its sub-categories are the
     // Sub-category filter's.
-    expect(array_keys($offered))->toBe([$starters->getKey()])
-        ->and($chicken->parent_id)->toBe($starters->getKey())
-        ->and(array_keys($offered))->not->toContain($hot->getKey());
+    expect(array_keys($offered))->toBe([$starters->id])
+        ->and($chicken->parent_id)->toBe($starters->id)
+        ->and(array_keys($offered))->not->toContain($hot->id);
 });
 
 it('reads the items list menu by menu, section by section', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $first = MenuCategory::factory()->inMenu($menu)->create(['position' => 0]);
     $second = MenuCategory::factory()->inMenu($menu)->create(['position' => 1]);
@@ -567,7 +571,7 @@ it('orders the items list without touching a translated json column', function (
     // names, and while the column was plain json Postgres had no ordering
     // operator for it at all and 500'd. Inspecting the compiled SQL catches both.
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     MenuItem::factory()->inCategory(MenuCategory::factory()->inMenu($menu)->create())->create();
 
     enterTenantPanel($tenant, RoleEnum::Owner);
@@ -575,14 +579,11 @@ it('orders the items list without touching a translated json column', function (
     // getQuery() is the query before sorting, so the ordering is read off the
     // default sort itself — Filament hands it the query and takes back the
     // ordered builder.
-    $sorted = Livewire::test(ListMenuItems::class)
-        ->instance()
-        ->getTable()
-        ->getDefaultSort(MenuItem::query(), 'asc');
+    $sorted = tableOf(Livewire::test(ListMenuItems::class))->getDefaultSort(MenuItem::query(), 'asc');
 
     expect($sorted)->toBeInstanceOf(Builder::class);
 
-    $sql = $sorted->toSql();
+    $sql = $sorted instanceof Builder ? $sorted->toSql() : '';
 
     expect($sql)->toContain('order by')
         ->toContain('position')
@@ -597,7 +598,7 @@ it('orders the items list without touching a translated json column', function (
 
 it('moves a sub-category under another section, items and all', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $from = MenuCategory::factory()->inMenu($menu)->create();
     $to = MenuCategory::factory()->inMenu($menu)->create();
     $chicken = MenuCategory::factory()->under($from)->create();
@@ -609,7 +610,7 @@ it('moves a sub-category under another section, items and all', function (): voi
 
     arrangementOf($menu)
         ->callAction(TestAction::make('rename')->table(categoryRow($chicken)), [
-            'parent_id' => $to->getKey(),
+            'parent_id' => $to->id,
             'name' => $chicken->getTranslations('name'),
             'is_active' => true,
         ])
@@ -617,15 +618,15 @@ it('moves a sub-category under another section, items and all', function (): voi
 
     // One write. The items are untouched because they name the subdivision,
     // never its parent — which is exactly what merging the tables bought.
-    expect($chicken->refresh()->parent_id)->toBe($to->getKey())
-        ->and($moving->refresh()->menu_category_id)->toBe($chicken->getKey())
-        ->and($staying->refresh()->menu_category_id)->toBe($from->getKey());
+    expect($chicken->refresh()->parent_id)->toBe($to->id)
+        ->and($moving->refresh()->menu_category_id)->toBe($chicken->id)
+        ->and($staying->refresh()->menu_category_id)->toBe($from->id);
 });
 
 it('offers only the sections of this menu as a sub-category\'s parent', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $otherMenu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $otherMenu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $from = MenuCategory::factory()->inMenu($menu)->create();
     $sibling = MenuCategory::factory()->inMenu($menu)->create();
@@ -638,17 +639,17 @@ it('offers only the sections of this menu as a sub-category\'s parent', function
 
     arrangementOf($menu)
         ->mountAction(TestAction::make('rename')->table(categoryRow($chicken)))
-        ->assertSchemaComponentExists('parent_id', checkComponentUsing: function ($component) use ($from, $sibling, $elsewhere, $nested): bool {
+        ->assertSchemaComponentExists('parent_id', checkComponentUsing: function (Select $component) use ($from, $sibling, $elsewhere, $nested): bool {
             $offered = array_keys($component->getOptions());
 
             // The one it already sits under is offered too — this is an edit
             // form, so leaving the field alone has to be possible.
-            expect($offered)->toContain($sibling->getKey())
-                ->toContain($from->getKey())
+            expect($offered)->toContain($sibling->id)
+                ->toContain($from->id)
                 // A sub-category never changes menus, and never nests under
                 // another sub-category.
-                ->and($offered)->not->toContain($elsewhere->getKey())
-                ->and($offered)->not->toContain($nested->getKey());
+                ->and($offered)->not->toContain($elsewhere->id)
+                ->and($offered)->not->toContain($nested->id);
 
             return true;
         });
@@ -656,22 +657,22 @@ it('offers only the sections of this menu as a sub-category\'s parent', function
 
 it('refuses to re-parent a sub-category onto another menu, even around the form', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $chicken = MenuCategory::factory()->under(MenuCategory::factory()->inMenu($lunch)->create())->create();
     $target = MenuCategory::factory()->inMenu($dinner)->create();
 
     // The form never offers a category from another menu, so this is the
     // backstop under it.
-    expect(fn () => $chicken->update(['parent_id' => $target->getKey()]))
+    expect(fn () => $chicken->update(['parent_id' => $target->id]))
         ->toThrow(LogicException::class, 'same menu as its parent');
 });
 
 it('refuses to move a section as though it were a subdivision', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $chicken = MenuCategory::factory()->under(MenuCategory::factory()->inMenu($lunch)->create())->create();
 
@@ -680,7 +681,7 @@ it('refuses to move a section as though it were a subdivision', function (): voi
 
 it('refuses a move onto a section that already has that name under it', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $from = MenuCategory::factory()->inMenu($menu)->create();
     $to = MenuCategory::factory()->inMenu($menu)->create();
 
@@ -691,19 +692,19 @@ it('refuses a move onto a section that already has that name under it', function
 
     arrangementOf($menu)
         ->callAction(TestAction::make('rename')->table(categoryRow($moving)), [
-            'parent_id' => $to->getKey(),
+            'parent_id' => $to->id,
             'name' => $moving->getTranslations('name'),
             'is_active' => true,
         ])
         ->assertHasActionErrors(['name.'.Locale::English->value]);
 
-    expect($moving->refresh()->parent_id)->toBe($from->getKey());
+    expect($moving->refresh()->parent_id)->toBe($from->id);
 });
 
 it('carries a section\'s subdivisions onto another menu with it', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $section = MenuCategory::factory()->inMenu($lunch)->create();
     $chicken = MenuCategory::factory()->under($section)->create();
@@ -713,16 +714,16 @@ it('carries a section\'s subdivisions onto another menu with it', function (): v
 
     // The subdivision follows by the ON UPDATE CASCADE on (parent_id, menu_id);
     // the item follows because it names the subdivision.
-    expect($section->refresh()->menu_id)->toBe($dinner->getKey())
-        ->and($chicken->refresh()->menu_id)->toBe($dinner->getKey())
-        ->and($chicken->parent_id)->toBe($section->getKey())
-        ->and($menuItem->refresh()->menu_category_id)->toBe($chicken->getKey());
+    expect($section->refresh()->menu_id)->toBe($dinner->id)
+        ->and($chicken->refresh()->menu_id)->toBe($dinner->id)
+        ->and($chicken->parent_id)->toBe($section->id)
+        ->and($menuItem->refresh()->menu_category_id)->toBe($chicken->id);
 });
 
 it('unfeatures the whole branch when a section changes menus', function (): void {
     $tenant = Tenant::factory()->create();
-    $lunch = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
-    $dinner = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $lunch = Menu::factory()->create(['tenant_id' => $tenant->id]);
+    $dinner = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $section = MenuCategory::factory()->inMenu($lunch)->create();
     $chicken = MenuCategory::factory()->under($section)->create();
@@ -756,9 +757,9 @@ it('takes a hidden subdivision\'s items off the menu, and nothing else\'s', func
 
     $orderable = MenuItem::query()->orderable()->pluck('id')->all();
 
-    expect($orderable)->toContain($inShowing->getKey())
-        ->toContain($direct->getKey())
-        ->not->toContain($inHidden->getKey());
+    expect($orderable)->toContain($inShowing->id)
+        ->toContain($direct->id)
+        ->and($orderable)->not->toContain($inHidden->id);
 });
 
 it('takes a hidden section\'s subdivisions off the menu too', function (): void {
@@ -769,8 +770,8 @@ it('takes a hidden section\'s subdivisions off the menu too', function (): void 
     $menuItem = MenuItem::factory()->inCategory($showing)->create();
 
     // The subdivision is showing, but nothing under a hidden section is.
-    expect(MenuItem::query()->orderable()->pluck('id')->all())->not->toContain($menuItem->getKey())
-        ->and(MenuCategory::query()->active()->pluck('id')->all())->not->toContain($showing->getKey());
+    expect(MenuItem::query()->orderable()->pluck('id')->all())->not->toContain($menuItem->id)
+        ->and(MenuCategory::query()->active()->pluck('id')->all())->not->toContain($showing->id);
 });
 
 it('takes a section\'s subdivisions and their items when it is deleted', function (): void {
@@ -781,8 +782,8 @@ it('takes a section\'s subdivisions and their items when it is deleted', functio
 
     $section->delete();
 
-    expect(MenuCategory::query()->withoutGlobalScopes()->find($chicken->getKey()))->toBeNull()
-        ->and(MenuItem::query()->withoutGlobalScopes()->find($menuItem->getKey()))->toBeNull();
+    expect(MenuCategory::query()->withoutGlobalScopes()->find($chicken->id))->toBeNull()
+        ->and(MenuItem::query()->withoutGlobalScopes()->find($menuItem->id))->toBeNull();
 });
 
 /*
@@ -793,7 +794,7 @@ it('takes a section\'s subdivisions and their items when it is deleted', functio
 
 it('rearranges the sections of a menu by dragging them', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $first = MenuCategory::factory()->inMenu($menu)->create(['position' => 0]);
     $second = MenuCategory::factory()->inMenu($menu)->create(['position' => 1]);
@@ -807,7 +808,7 @@ it('rearranges the sections of a menu by dragging them', function (): void {
 
 it('puts a drag handle on every row of the outline, and no item on it', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $subCategory = MenuCategory::factory()->under($category)->create();
     MenuItem::factory()->inCategory($category)->create(['is_featured' => true]);
@@ -823,17 +824,18 @@ it('puts a drag handle on every row of the outline, and no item on it', function
     expect($html)->toContain('x-sortable-item="featured"')
         ->toContain('x-sortable-item="combos"')
         ->toContain('x-sortable-item="'.categoryRow($category).'"')
-        ->toContain('x-sortable-item="'.categoryRow($subCategory).'"')
-        // What is inside a category is put in order in the table its row
-        // opens. An item on this list could be dropped among another
-        // category's rows, which is what the project owner asked to be rid of.
-        ->not->toContain('x-sortable-item="item-')
-        ->not->toContain('x-sortable-item="featured-');
+        ->toContain('x-sortable-item="'.categoryRow($subCategory).'"');
+
+    // What is inside a category is put in order in the table its row
+    // opens. An item on this list could be dropped among another
+    // category's rows, which is what the project owner asked to be rid of.
+    expect($html)->not->toContain('x-sortable-item="item-')
+        ->and($html)->not->toContain('x-sortable-item="featured-');
 });
 
 it('tells the page which list each row may be dragged within', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $starters = MenuCategory::factory()->inMenu($menu)->create();
     $chicken = MenuCategory::factory()->under($starters)->create();
     MenuItem::factory()->inCategory($starters)->create(['is_featured' => true]);
@@ -844,26 +846,26 @@ it('tells the page which list each row may be dragged within', function (): void
     // The page's drag guard refuses a drop outside a row's own list while the
     // row is still being dragged, and it knows the lists only from these —
     // the same lists ApplyMenuArrangement renumbers.
-    $lists = collect(arrangementOf($menu)->instance()->getTable()->getRecords()->all())
-        ->map(fn (array $row): string => $row['list'])
+    $lists = collect(tableRecords(arrangementOf($menu)))
+        ->map(fn (mixed $row): mixed => data_get($row, 'list'))
         ->all();
 
     expect($lists)->toBe([
         'featured' => 'top',
         'combos' => 'top',
         categoryRow($starters) => 'top',
-        categoryRow($chicken) => 'sub-'.$starters->getKey(),
+        categoryRow($chicken) => 'sub-'.$starters->id,
     ]);
 
     expect(arrangementOf($menu)->html())
-        ->toContain('menu-list--sub-'.$starters->getKey())
+        ->toContain('menu-list--sub-'.$starters->id)
         ->toContain('menu-row--sub_category')
         ->toContain('menu-row--featured');
 });
 
 it('drags the featured and combo rows in among the categories', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $starters = MenuCategory::factory()->inMenu($menu)->create(['position' => 0]);
     $desserts = MenuCategory::factory()->inMenu($menu)->create(['position' => 1]);
@@ -882,7 +884,7 @@ it('drags the featured and combo rows in among the categories', function (): voi
     ]);
 
     $rails = MenuRail::query()
-        ->where('menu_id', $menu->getKey())
+        ->where('menu_id', $menu->id)
         ->get()
         ->mapWithKeys(fn (MenuRail $rail): array => [$rail->type->value => $rail->position])
         ->all();
@@ -894,7 +896,7 @@ it('drags the featured and combo rows in among the categories', function (): voi
 
 it('leaves an empty row where it was when the rows around it are dragged', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $starters = MenuCategory::factory()->inMenu($menu)->create(['position' => 0]);
     $desserts = MenuCategory::factory()->inMenu($menu)->create(['position' => 1]);
@@ -910,22 +912,22 @@ it('leaves an empty row where it was when the rows around it are dragged', funct
         categoryRow($starters),
     ]);
 
-    $categories = MenuCategory::query()->where('menu_id', $menu->getKey())->topLevel()->inMenuOrder()->get();
-    $rails = MenuRail::query()->where('menu_id', $menu->getKey())->get();
+    $categories = MenuCategory::query()->where('menu_id', $menu->id)->topLevel()->inMenuOrder()->get();
+    $rails = MenuRail::query()->where('menu_id', $menu->id)->get();
 
     $order = array_map(
-        fn (MenuRail|MenuCategory $entry): string|int => $entry instanceof MenuRail ? $entry->type->value : $entry->getKey(),
+        fn (MenuRail|MenuCategory $entry): string|int => $entry instanceof MenuRail ? $entry->type->value : $entry->id,
         $menu->readingOrder($categories, $rails),
     );
 
-    expect($order)->toBe([MenuRailType::Featured->value, MenuRailType::Combos->value, $desserts->getKey(), $starters->getKey()])
+    expect($order)->toBe([MenuRailType::Featured->value, MenuRailType::Combos->value, $desserts->id, $starters->id])
         // The featured row is still at the top it never left, so it still has no row.
         ->and($rails->map(fn (MenuRail $rail): MenuRailType => $rail->type)->all())->toBe([MenuRailType::Combos]);
 });
 
 it('rearranges subdivisions within their own section', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $section = MenuCategory::factory()->inMenu($menu)->create();
 
     $first = MenuCategory::factory()->under($section)->create(['position' => 0]);
@@ -940,7 +942,7 @@ it('rearranges subdivisions within their own section', function (): void {
 
 it('keeps rearranging away from someone who may only read the menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $section = MenuCategory::factory()->inMenu($menu)->create();
 
     $first = MenuCategory::factory()->under($section)->create(['position' => 0]);
@@ -958,12 +960,12 @@ it('keeps rearranging away from someone who may only read the menu', function ()
 
 it('shows both levels of this menu and nothing from another tenant', function (): void {
     $mine = Tenant::factory()->create();
-    $myMenu = Menu::factory()->create(['tenant_id' => $mine->getKey()]);
+    $myMenu = Menu::factory()->create(['tenant_id' => $mine->id]);
     $mySection = MenuCategory::factory()->inMenu($myMenu)->create();
     $mySub = MenuCategory::factory()->under($mySection)->create();
 
     $theirs = Tenant::factory()->create();
-    $theirMenu = Menu::factory()->create(['tenant_id' => $theirs->getKey()]);
+    $theirMenu = Menu::factory()->create(['tenant_id' => $theirs->id]);
     $theirSection = MenuCategory::factory()->inMenu($theirMenu)->create();
     $theirSub = MenuCategory::factory()->under($theirSection)->create();
 
@@ -971,7 +973,7 @@ it('shows both levels of this menu and nothing from another tenant', function ()
 
     // One table holding both levels is the point of this screen; the rows it
     // holds are the ones scoped to this menu, whichever level they sit at.
-    $rows = array_keys(arrangementOf($myMenu)->instance()->getTable()->getRecords()->all());
+    $rows = array_keys(tableRecords(arrangementOf($myMenu)));
 
     expect($rows)->toContain(categoryRow($mySection))
         ->toContain(categoryRow($mySub))
@@ -981,7 +983,7 @@ it('shows both levels of this menu and nothing from another tenant', function ()
 
 it('reads the menu page in the same number of queries however much is on it', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     // A branch of every kind: a category, a sub-category, an item in each, one
     // of them featured, and a combo with something in it.
@@ -1041,7 +1043,7 @@ it('reads the menu page in the same number of queries however much is on it', fu
 
 it('draws the featured and combo rows only once there is something in them', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $menuItem = MenuItem::factory()->inCategory($category)->create();
 
@@ -1049,7 +1051,7 @@ it('draws the featured and combo rows only once there is something in them', fun
 
     // An empty row used to head every menu saying "No combos"; the header's
     // buttons open an empty one instead.
-    expect(array_keys(arrangementOf($menu)->instance()->getTable()->getRecords()->all()))
+    expect(array_keys(tableRecords(arrangementOf($menu))))
         ->toBe([categoryRow($category)]);
 
     arrangementOf($menu)
@@ -1059,13 +1061,13 @@ it('draws the featured and combo rows only once there is something in them', fun
     $menuItem->update(['is_featured' => true]);
     MenuCombo::factory()->onMenu($menu)->create();
 
-    expect(array_keys(arrangementOf($menu)->instance()->getTable()->getRecords()->all()))
+    expect(array_keys(tableRecords(arrangementOf($menu))))
         ->toBe(['featured', 'combos', categoryRow($category)]);
 });
 
 it('opens what a row holds in a table of its own', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     MenuItem::factory()->inCategory($category)->create(['name' => [Locale::English->value => 'Chicken 65'], 'is_featured' => true]);
     MenuCombo::factory()->onMenu($menu)->create(['name' => [Locale::English->value => 'Burger Meal']]);
@@ -1082,7 +1084,7 @@ it('opens what a row holds in a table of its own', function (): void {
     // response, and the table inside it is drawn there with it. A later full
     // render would show that table as an empty placeholder: Livewire leaves a
     // child it has already mounted to the browser.
-    $modalOf = fn (TestAction $action): string => (string) (arrangementOf($menu)->mountAction($action)->effects['partials']['action-modals'] ?? '');
+    $modalOf = fn (TestAction $action): string => actionModalHtml(arrangementOf($menu)->mountAction($action));
 
     expect($modalOf(TestAction::make('open')->table(categoryRow($category))))->toContain('Chicken 65')
         ->and($modalOf(TestAction::make('open')->table('featured')))->toContain('Chicken 65')
@@ -1091,7 +1093,7 @@ it('opens what a row holds in a table of its own', function (): void {
 
 it('adds an item to the category or sub-category it was opened from', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $section = MenuCategory::factory()->inMenu($menu)->create();
     $chicken = MenuCategory::factory()->under($section)->create();
     $existing = MenuItem::factory()->inCategory($chicken)->create(['position' => 4]);
@@ -1110,8 +1112,8 @@ it('adds an item to the category or sub-category it was opened from', function (
     // Only a name and a price were typed. The category came from the table it
     // was added in, and the form kept the rest of its defaults — which filling
     // it with the category instead would have skipped.
-    expect($menuItem->menu_category_id)->toBe($chicken->getKey())
-        ->and($menuItem->tenant_id)->toBe($tenant->getKey())
+    expect($menuItem->menu_category_id)->toBe($chicken->id)
+        ->and($menuItem->tenant_id)->toBe($tenant->id)
         ->and($menuItem->price)->toBe(22000)
         ->and($menuItem->availability)->toBe(ItemAvailability::Available)
         ->and($menuItem->dietMark())->toBe(Diet::Vegetarian)
@@ -1120,7 +1122,7 @@ it('adds an item to the category or sub-category it was opened from', function (
 
 it('starts a sub-category under the category its button was pressed on, showing', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     MenuCategory::factory()->inMenu($menu)->create();
     $biryani = MenuCategory::factory()->inMenu($menu)->create();
 
@@ -1134,13 +1136,13 @@ it('starts a sub-category under the category its button was pressed on, showing'
 
     $chicken = categoryNamed('Chicken');
 
-    expect($chicken->parent_id)->toBe($biryani->getKey())
+    expect($chicken->parent_id)->toBe($biryani->id)
         ->and($chicken->is_active)->toBeTrue();
 });
 
 it('edits an item in its category\'s table, keeping the add-on groups and tax nobody touched', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $menuItem = MenuItem::factory()->inCategory($category)->taxedAt(1200)->create(['price' => 10000]);
     $link = MenuItemAddOnGroup::factory()
@@ -1159,12 +1161,12 @@ it('edits an item in its category\'s table, keeping the add-on groups and tax no
 
     expect($menuItem->refresh()->price)->toBe(15000)
         ->and($menuItem->tax_rate)->toBe(1200)
-        ->and($menuItem->addOnGroupLinks()->pluck('id')->all())->toBe([$link->getKey()]);
+        ->and($menuItem->addOnGroupLinks()->pluck('id')->all())->toBe([$link->id]);
 });
 
 it('offers an add-on group on an item from its category\'s table', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $menuItem = MenuItem::factory()->inCategory($category)->create();
     $spice = MenuAddOnGroup::factory()->ofTenant($tenant)->choosing(required: true, max: 1)->create();
@@ -1174,20 +1176,20 @@ it('offers an add-on group on an item from its category\'s table', function (): 
     itemsOf($category)
         ->callAction(TestAction::make('edit')->table($menuItem), [
             'addOnGroupLinks' => [
-                ['menu_add_on_group_id' => $spice->getKey()],
+                ['menu_add_on_group_id' => $spice->id],
             ],
         ])
         ->assertHasNoActionErrors();
 
     $link = $menuItem->addOnGroupLinks()->sole();
 
-    expect($link->menu_add_on_group_id)->toBe($spice->getKey())
-        ->and($link->tenant_id)->toBe($tenant->getKey());
+    expect($link->menu_add_on_group_id)->toBe($spice->id)
+        ->and($link->tenant_id)->toBe($tenant->id);
 });
 
 it('deletes an item from its category\'s table', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $menuItem = MenuItem::factory()->inCategory($category)->create();
 
@@ -1195,12 +1197,12 @@ it('deletes an item from its category\'s table', function (): void {
 
     itemsOf($category)->callAction(TestAction::make('delete')->table($menuItem));
 
-    expect(MenuItem::query()->withoutGlobalScopes()->whereKey($menuItem->getKey())->exists())->toBeFalse();
+    expect(MenuItem::query()->withoutGlobalScopes()->whereKey($menuItem->id)->exists())->toBeFalse();
 });
 
 it('features items from the featured items\' table, after the ones already featured', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     $already = MenuItem::factory()->inCategory($category)->create(['is_featured' => true, 'featured_position' => 4]);
@@ -1211,7 +1213,7 @@ it('features items from the featured items\' table, after the ones already featu
 
     featuredOf($menu)
         ->callAction(TestAction::make('featureItems')->table(), [
-            'items' => [$second->getKey(), $first->getKey()],
+            'items' => [$second->id, $first->id],
         ])
         ->assertHasNoActionErrors();
 
@@ -1224,7 +1226,7 @@ it('features items from the featured items\' table, after the ones already featu
 
 it('takes an item off the featured items, and leaves it on the menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
     $menuItem = MenuItem::factory()->inCategory($category)->create(['is_featured' => true, 'featured_position' => 2]);
 
@@ -1234,12 +1236,12 @@ it('takes an item off the featured items, and leaves it on the menu', function (
 
     expect($menuItem->refresh()->is_featured)->toBeFalse()
         ->and($menuItem->featured_position)->toBe(0)
-        ->and($menuItem->menu_category_id)->toBe($category->getKey());
+        ->and($menuItem->menu_category_id)->toBe($category->id);
 });
 
 it('does not offer dragging on the items page at all', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $starters = MenuCategory::factory()->inMenu($menu)->create();
 
     $first = MenuItem::factory()->inCategory($starters)->create(['position' => 0]);
@@ -1252,9 +1254,9 @@ it('does not offer dragging on the items page at all', function (): void {
     // arrives anyway does nothing.
     $table = Livewire::test(ListMenuItems::class);
 
-    expect($table->instance()->getTable()->isReorderable())->toBeFalse();
+    expect(tableOf($table)->isReorderable())->toBeFalse();
 
-    $table->call('reorderTable', [$second->getKey(), $first->getKey()]);
+    $table->call('reorderTable', [$second->id, $first->id]);
 
     expect($first->refresh()->position)->toBe(0)
         ->and($second->refresh()->position)->toBe(1);
@@ -1262,7 +1264,7 @@ it('does not offer dragging on the items page at all', function (): void {
 
 it('rearranges the items of a category in its own table', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $starters = MenuCategory::factory()->inMenu($menu)->create();
     $desserts = MenuCategory::factory()->inMenu($menu)->create();
 
@@ -1272,7 +1274,7 @@ it('rearranges the items of a category in its own table', function (): void {
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    itemsOf($starters)->call('reorderTable', [$second->getKey(), $first->getKey()]);
+    itemsOf($starters)->call('reorderTable', [$second->id, $first->id]);
 
     // Only the items that moved against each other are renumbered: every
     // category's items are ordered within that category.
@@ -1282,7 +1284,7 @@ it('rearranges the items of a category in its own table', function (): void {
 
 it('rearranges items inside a sub-category the same way', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $section = MenuCategory::factory()->inMenu($menu)->create();
     $chicken = MenuCategory::factory()->under($section)->create();
 
@@ -1292,7 +1294,7 @@ it('rearranges items inside a sub-category the same way', function (): void {
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
-    itemsOf($chicken)->call('reorderTable', [$second->getKey(), $first->getKey()]);
+    itemsOf($chicken)->call('reorderTable', [$second->id, $first->id]);
 
     expect($second->refresh()->position)->toBeLessThan($first->refresh()->position)
         ->and($inParent->refresh()->position)->toBe(0);
@@ -1300,7 +1302,7 @@ it('rearranges items inside a sub-category the same way', function (): void {
 
 it('leaves an item under the category it belongs to when its key is sent to another', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $starters = MenuCategory::factory()->inMenu($menu)->create();
     $desserts = MenuCategory::factory()->inMenu($menu)->create();
 
@@ -1313,15 +1315,15 @@ it('leaves an item under the category it belongs to when its key is sent to anot
     // write is scoped to the relationship, so an item of another category sent
     // along is neither renumbered nor re-filed. Re-filing an item is an edit on
     // its own form — see .ai/rules/actions-menus.md.
-    itemsOf($desserts)->call('reorderTable', [$menuItem->getKey(), $dessert->getKey()]);
+    itemsOf($desserts)->call('reorderTable', [$menuItem->id, $dessert->id]);
 
-    expect($menuItem->refresh()->menu_category_id)->toBe($starters->getKey())
+    expect($menuItem->refresh()->menu_category_id)->toBe($starters->id)
         ->and($menuItem->position)->toBe(5);
 });
 
 it('keeps rearranging items away from someone who may only read the menu', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $category = MenuCategory::factory()->inMenu($menu)->create();
 
     $first = MenuItem::factory()->inCategory($category)->create(['position' => 0]);
@@ -1332,7 +1334,7 @@ it('keeps rearranging items away from someone who may only read the menu', funct
     // A category's items can be read by anyone who may read the menu, so the
     // reorder() policy is the only thing standing between them and a drag —
     // and reorderTable() short-circuits on exactly that call.
-    itemsOf($category)->call('reorderTable', [$second->getKey(), $first->getKey()]);
+    itemsOf($category)->call('reorderTable', [$second->id, $first->id]);
 
     expect($first->refresh()->position)->toBe(0)
         ->and($second->refresh()->position)->toBe(1);

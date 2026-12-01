@@ -135,7 +135,7 @@ class MenuItemObserver
 
         $restocked = $item->exists
             && $item->isDirty('stock_quantity')
-            && $left > (int) $item->getOriginal('stock_quantity');
+            && $left > (is_numeric($before = $item->getOriginal('stock_quantity')) ? (int) $before : 0);
 
         if ($restocked && $item->availability === ItemAvailability::OutOfStock) {
             $item->availability = ItemAvailability::Available;

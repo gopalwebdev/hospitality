@@ -19,6 +19,9 @@ TenantPanelProvider::brandName() resolves per request: the signed-in tenant's ow
 ## Both panels hang their install tags on HEAD_END
 Both providers render `filament.progressive-web-app` through `PanelsRenderHook::HEAD_END`. The platform panel renders it on every page. `TenantPanelProvider::progressiveWebApp()` renders nothing until `Filament::getTenant()` is known, for the same reason as `brandName()`: the sign-in page has no tenant. Both also render `filament.number-inputs` there on every page, sign-in included. See `.ai/rules/filament.md`.
 
+## A failed panel request is a toast, drawn in the browser
+Both providers render `filament.request-failure` on `PanelsRenderHook::BODY_END`. It hooks `Livewire.interceptRequest()` and, for any failed request except a 419 (Livewire keeps its own "page expired" prompt), cancels Livewire's modal of the raw error page and shows a toast. The toast is plain DOM on purpose: **never** switch it to `FilamentNotification().send()`, which delivers through a Livewire request. With the server failing, that request fails too and raises another toast, in a loop. Whole-page errors are `resources/views/errors/minimal.blade.php`, which every Laravel error view (404, 419, 500, 503, ...) extends; it is styled inline so it renders even when the built assets are what broke. Tests: `tests/Feature/ServerErrorDisplayTest.php`.
+
 ## PlatformPanelProvider registers before TenantPanelProvider
 Both panels are served under `/dashboard`, and the order in `bootstrap/providers.php` decides which one the root domain's `/dashboard/login` belongs to — see `.ai/rules/filament.md`. Both providers also run `->spa(hasPrefetching: true)`.
 

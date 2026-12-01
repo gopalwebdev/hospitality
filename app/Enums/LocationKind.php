@@ -62,15 +62,13 @@ enum LocationKind: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $kind): array {
-                $options[$kind->value] = $kind->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $kind) {
+            $options[$kind->value] = $kind->label();
+        }
+
+        return $options;
     }
 
     /**

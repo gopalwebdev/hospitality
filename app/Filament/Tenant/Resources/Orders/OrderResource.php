@@ -13,6 +13,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\Arr;
 
 /**
@@ -123,8 +124,7 @@ class OrderResource extends Resource
 
         $fresh = Order::query()
             ->whereKey($record->getKey())
-            ->withSum(['paymentAllocations as amount_paid' => fn ($allocations) => $allocations
-                ->whereHas('payment', fn ($payment) => $payment->live())], 'amount')
+            ->withSum('livePaymentAllocations as amount_paid', 'amount')
             ->firstOrFail();
 
         $record->setRawAttributes($fresh->getAttributes());
@@ -141,11 +141,11 @@ class OrderResource extends Resource
     public static function viewRelations(): array
     {
         return [
-            'menu' => fn ($menu) => $menu->select(['id', 'name']),
-            'lines' => fn ($lines) => $lines->orderBy('position')->orderBy('id'),
+            'menu' => fn (Relation $menu): Relation => $menu->select(['id', 'name']),
+            'lines' => fn (Relation $lines): Relation => $lines->orderBy('position')->orderBy('id'),
             'lines.choices',
-            'charges' => fn ($charges) => $charges->orderBy('position')->orderBy('id'),
-            'paymentAllocations' => fn ($allocations) => $allocations->orderByDesc('id'),
+            'charges' => fn (Relation $charges): Relation => $charges->orderBy('position')->orderBy('id'),
+            'paymentAllocations' => fn (Relation $allocations): Relation => $allocations->orderByDesc('id'),
             'paymentAllocations.payment.paymentDevice',
             'paymentAllocations.payment.recordedBy',
         ];

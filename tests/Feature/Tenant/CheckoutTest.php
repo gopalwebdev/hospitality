@@ -36,8 +36,8 @@ beforeEach(function (): void {
 function orderAtLocation(Tenant $tenant, ?Location $location, int $total): Order
 {
     return Order::factory()->create([
-        'tenant_id' => $tenant->getKey(),
-        'location_id' => $location?->getKey(),
+        'tenant_id' => $tenant->id,
+        'location_id' => $location?->id,
         'status' => OrderStatus::Placed,
         'subtotal' => $total,
         'tax' => 0,
@@ -55,7 +55,7 @@ it('spreads an amount across orders oldest first', function (): void {
 
     $allocations = app(SpreadAcrossOrders::class)(80000, [$first, $second]);
 
-    expect($allocations)->toBe([$first->getKey() => 50000, $second->getKey() => 30000]);
+    expect($allocations)->toBe([$first->id => 50000, $second->id => 30000]);
 });
 
 it('gives the last order only what is left when the amount runs out', function (): void {
@@ -68,7 +68,7 @@ it('gives the last order only what is left when the amount runs out', function (
     // money runs out on takes the remainder. Nothing is ever over-allocated.
     $allocations = app(SpreadAcrossOrders::class)(65000, [$first, $second, $third]);
 
-    expect($allocations)->toBe([$first->getKey() => 50000, $second->getKey() => 15000])
+    expect($allocations)->toBe([$first->id => 50000, $second->id => 15000])
         ->and(array_sum($allocations))->toBe(65000);
 });
 
@@ -77,11 +77,11 @@ it('skips an order that owes nothing and stops when the money is gone', function
     $settled = orderAtLocation($tenant, null, 40000);
     $owing = orderAtLocation($tenant, null, 25000);
 
-    app(RecordPayment::class)($tenant, PaymentMethod::Cash, 40000, [$settled->getKey() => 40000]);
+    app(RecordPayment::class)($tenant, PaymentMethod::Cash, 40000, [$settled->id => 40000]);
 
-    $allocations = app(SpreadAcrossOrders::class)(25000, [$settled->fresh(), $owing]);
+    $allocations = app(SpreadAcrossOrders::class)(25000, [$settled->refresh(), $owing]);
 
-    expect($allocations)->toBe([$owing->getKey() => 25000]);
+    expect($allocations)->toBe([$owing->id => 25000]);
 });
 
 it('settles a whole room with one payment from the panel', function (): void {
@@ -96,7 +96,7 @@ it('settles a whole room with one payment from the panel', function (): void {
         ->callAction(
             TestAction::make('settle')->table($room),
             [
-                'orders' => [$first->getKey(), $second->getKey()],
+                'orders' => [$first->id, $second->id],
                 'method' => PaymentMethod::Cash->value,
                 'amount' => 1500,
             ],

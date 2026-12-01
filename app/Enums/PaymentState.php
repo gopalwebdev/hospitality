@@ -42,15 +42,13 @@ enum PaymentState: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $state): array {
-                $options[$state->value] = $state->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $state) {
+            $options[$state->value] = $state->label();
+        }
+
+        return $options;
     }
 
     /**

@@ -23,15 +23,15 @@ class MenuAddOnOptionFactory extends Factory
 
         // The number keeps the name unique; see MenuCategoryFactory for why the
         // word is not drawn with unique() too.
-        $name = fake()->randomElement([
+        $name = collect([
             'Extra cheese', 'Garlic naan', 'Mild', 'Raita', 'Ghee', 'Less sugar',
-        ]).' '.fake()->unique()->numberBetween(1, 9999);
+        ])->random().' '.fake()->unique()->numberBetween(1, 9999);
 
         return [
             'menu_add_on_group_id' => $group,
-            'tenant_id' => fn (array $attributes): int => (int) MenuAddOnGroup::query()
+            'tenant_id' => fn (array $attributes): int => MenuAddOnGroup::query()
                 ->whereKey($attributes['menu_add_on_group_id'])
-                ->value('tenant_id'),
+                ->firstOrFail(['tenant_id'])->tenant_id,
             'name' => [Locale::English->value => $name],
             'price' => fake()->numberBetween(0, 10000),
             'max_per_item' => 1,
@@ -109,7 +109,7 @@ class MenuAddOnOptionFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'name' => [
-                Locale::English->value => $attributes['name'][Locale::English->value],
+                Locale::English->value => data_get($attributes, 'name.'.Locale::English->value),
                 Locale::Tamil->value => 'விருப்பம் '.fake()->unique()->numberBetween(1, 9999),
             ],
         ]);

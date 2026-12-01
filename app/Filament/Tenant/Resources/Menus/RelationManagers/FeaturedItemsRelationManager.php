@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Resources\Menus\RelationManagers;
 
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Tables\Reordering;
 use App\Filament\Tenant\Resources\MenuItems\Schemas\MenuItemForm;
@@ -158,7 +159,7 @@ class FeaturedItemsRelationManager extends RelationManager
      */
     private function featureItemsAction(): Action
     {
-        $menuId = $this->menu()->getKey();
+        $menuId = $this->menu()->id;
 
         return Action::make('featureItems')
             ->label(__('panel.arrangement.feature_items'))
@@ -177,17 +178,17 @@ class FeaturedItemsRelationManager extends RelationManager
                     ->required(),
             ])
             ->action(function (array $data) use ($menuId): void {
-                $chosen = array_map(intval(...), $data['items']);
+                $chosen = FormData::integers($data, 'items');
 
                 $items = MenuItem::query()
                     ->onMenu($menuId)
                     ->where('is_featured', false)
                     ->whereKey($chosen)
                     ->get()
-                    ->sortBy(fn (MenuItem $item): int => (int) array_search($item->getKey(), $chosen, true));
+                    ->sortBy(fn (MenuItem $item): int => (int) array_search($item->id, $chosen, true));
 
                 $last = MenuItem::query()->featuredOnMenu($menuId)->max('featured_position');
-                $position = $last === null ? 0 : ((int) $last) + 1;
+                $position = is_numeric($last) ? ((int) $last) + 1 : 0;
 
                 foreach ($items as $item) {
                     Gate::authorize('update', $item);
@@ -215,7 +216,7 @@ class FeaturedItemsRelationManager extends RelationManager
             ->inMenuOrder()
             ->get()
             ->mapWithKeys(fn (MenuItem $item): array => [
-                $item->getKey() => sprintf('%s · %s', $item->menuCategory->path(), $item->name),
+                $item->id => sprintf('%s · %s', $item->menuCategory->path(), $item->name),
             ])
             ->all());
     }

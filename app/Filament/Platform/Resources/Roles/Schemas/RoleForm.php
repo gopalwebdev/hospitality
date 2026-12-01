@@ -12,7 +12,6 @@ use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Collection;
 
 class RoleForm
 {
@@ -103,14 +102,13 @@ class RoleForm
      */
     private static function permissionsByGroup(): array
     {
-        return Permission::query()
-            ->orderBy('name')
-            ->get()
-            ->groupBy(fn (Permission $permission): string => $permission->group()->value)
-            ->map(fn (Collection $permissions): array => $permissions
-                ->mapWithKeys(fn (Permission $permission): array => [$permission->getKey() => $permission->label()])
-                ->all())
-            ->all();
+        $byGroup = [];
+
+        foreach (Permission::query()->orderBy('name')->get() as $permission) {
+            $byGroup[$permission->group()->value][$permission->id] = $permission->label();
+        }
+
+        return $byGroup;
     }
 
     /**
@@ -146,7 +144,11 @@ class RoleForm
                 continue;
             }
 
-            $ids = [...$ids, ...array_map(intval(...), (array) $data[$key])];
+            foreach (is_array($data[$key]) ? $data[$key] : [] as $id) {
+                if (is_numeric($id)) {
+                    $ids[] = (int) $id;
+                }
+            }
 
             unset($data[$key]);
         }
@@ -168,7 +170,7 @@ class RoleForm
         }
 
         foreach ($permissions as $permission) {
-            $spread[self::statePathFor($permission->group())][] = $permission->getKey();
+            $spread[self::statePathFor($permission->group())][] = $permission->id;
         }
 
         return $spread;

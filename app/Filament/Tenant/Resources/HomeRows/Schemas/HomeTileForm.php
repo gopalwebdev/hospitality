@@ -51,7 +51,7 @@ class HomeTileForm
                             // route that checks the tenant in the domain,
                             // so one tenant's uploads are never reachable
                             // from another's subdomain.
-                            ->disk('local')
+                            ->disk(config()->string('filesystems.uploads'))
                             ->directory(fn (): string => self::uploadDirectory())
                             ->visibility('private')
                             ->preventFilePathTampering()
@@ -100,7 +100,7 @@ class HomeTileForm
 
                         FileUpload::make('document_path')
                             ->label(__('panel.tiles.document'))
-                            ->disk('local')
+                            ->disk(config()->string('filesystems.uploads'))
                             ->directory(fn (): string => self::uploadDirectory())
                             ->visibility('private')
                             ->preventFilePathTampering()
@@ -141,7 +141,7 @@ class HomeTileForm
      */
     private static function actionIs(Get $get, HomeTileAction $action): bool
     {
-        return HomeTileAction::tryFrom((string) $get('action')) === $action;
+        return HomeTileAction::tryFrom($get->string('action')) === $action;
     }
 
     /**
@@ -151,15 +151,13 @@ class HomeTileForm
      */
     private static function actionDescriptions(): array
     {
-        return array_reduce(
-            HomeTileAction::cases(),
-            static function (array $descriptions, HomeTileAction $action): array {
-                $descriptions[$action->value] = $action->description();
+        $descriptions = [];
 
-                return $descriptions;
-            },
-            [],
-        );
+        foreach (HomeTileAction::cases() as $action) {
+            $descriptions[$action->value] = $action->description();
+        }
+
+        return $descriptions;
     }
 
     /**
@@ -172,6 +170,6 @@ class HomeTileForm
     {
         $tenant = Filament::getTenant();
 
-        return 'home-tiles/'.($tenant instanceof Tenant ? $tenant->getKey() : 'shared');
+        return 'home-tiles/'.($tenant instanceof Tenant ? $tenant->id : 'shared');
     }
 }

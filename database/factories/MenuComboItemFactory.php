@@ -27,7 +27,7 @@ class MenuComboItemFactory extends Factory
         return [
             'menu_combo_id' => MenuCombo::factory(),
             'tenant_id' => fn (array $attributes): int => $this->combo($attributes)->tenant_id,
-            'menu_item_id' => fn (array $attributes): int => $this->itemOnSameMenu($this->combo($attributes))->getKey(),
+            'menu_item_id' => fn (array $attributes): int => $this->itemOnSameMenu($this->combo($attributes))->id,
             'quantity' => 1,
             'position' => fake()->numberBetween(0, 10),
         ];
@@ -62,7 +62,7 @@ class MenuComboItemFactory extends Factory
     /**
      * The combo this line is being written against.
      *
-     * @param  array<string, mixed>  $attributes
+     * @param  array<mixed>  $attributes
      */
     private function combo(array $attributes): MenuCombo
     {

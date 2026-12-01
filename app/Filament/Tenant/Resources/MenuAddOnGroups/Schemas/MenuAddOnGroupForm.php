@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources\MenuAddOnGroups\Schemas;
 
 use App\Enums\Currency;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Schemas\StockFields;
 use App\Filament\Schemas\TranslatedFields;
@@ -117,7 +118,7 @@ class MenuAddOnGroupForm
                     ->default(1)
                     ->placeholder(__('panel.add_on_groups.no_limit'))
                     ->live(onBlur: true)
-                    ->dehydrateStateUsing(fn (mixed $state): ?int => blank($state) ? null : (int) $state),
+                    ->dehydrateStateUsing(fn (mixed $state): ?int => is_numeric($state) ? (int) $state : null),
             ]);
     }
 
@@ -208,9 +209,9 @@ class MenuAddOnGroupForm
                     ->addActionLabel(__('panel.add_on_groups.add_option'))
                     ->reorderable()
                     ->rule(fn (Get $get): Closure => self::defaultsRule($get))
-                    ->mutateRelationshipDataBeforeCreateUsing(fn (array $data, Get $get): array => StockFields::storeNew(self::storeOption($data, $currency, self::isOnePick($get))))
-                    ->mutateRelationshipDataBeforeSaveUsing(fn (array $data, Get $get, MenuAddOnOption $record): array => self::storeExistingOption($data, $record, $currency, self::isOnePick($get)))
-                    ->mutateRelationshipDataBeforeFillUsing(fn (array $data): array => StockFields::fill(self::fillOption($data, $currency)))
+                    ->mutateRelationshipDataBeforeCreateUsing(fn (array $data, Get $get): array => StockFields::storeNew(self::storeOption(FormData::fields($data), $currency, self::isOnePick($get))))
+                    ->mutateRelationshipDataBeforeSaveUsing(fn (array $data, Get $get, MenuAddOnOption $record): array => self::storeExistingOption(FormData::fields($data), $record, $currency, self::isOnePick($get)))
+                    ->mutateRelationshipDataBeforeFillUsing(fn (array $data): array => StockFields::fill(self::fillOption(FormData::fields($data), $currency)))
                     ->columnSpanFull(),
             ]);
     }
@@ -222,7 +223,7 @@ class MenuAddOnGroupForm
     {
         $maximum = $get($path.'max_picks');
 
-        return blank($maximum) ? null : (int) $maximum;
+        return is_numeric($maximum) ? (int) $maximum : null;
     }
 
     /**
@@ -275,7 +276,7 @@ class MenuAddOnGroupForm
 
             $maximum = self::maximum($get, '../../');
 
-            if ($maximum !== null && (int) $value > $maximum) {
+            if ($maximum !== null && is_numeric($value) && (int) $value > $maximum) {
                 $fail(__('panel.add_on_groups.max_per_item_above_max'));
             }
         };
@@ -304,7 +305,7 @@ class MenuAddOnGroupForm
         // could not label the group it has just been set to.
         Once::flush();
 
-        return $group->getKey();
+        return $group->id;
     }
 
     /**
@@ -325,7 +326,7 @@ class MenuAddOnGroupForm
             ->byName()
             ->withCount(['options as defaults_count' => fn (Builder $query): Builder => $query->where('is_default', true)])
             ->get(['id', 'name', 'is_required', 'max_picks'])
-            ->keyBy(fn (MenuAddOnGroup $group): int => $group->getKey()));
+            ->keyBy(fn (MenuAddOnGroup $group): int => $group->id));
     }
 
     /**
@@ -345,7 +346,9 @@ class MenuAddOnGroupForm
      */
     public static function defaultsCountOf(int $groupId): int
     {
-        return (int) self::groupForItemForm($groupId)?->getAttribute('defaults_count');
+        $count = self::groupForItemForm($groupId)?->getAttribute('defaults_count');
+
+        return is_numeric($count) ? (int) $count : 0;
     }
 
     /**
@@ -357,7 +360,7 @@ class MenuAddOnGroupForm
     {
         return self::groupsForItemForm()
             ->mapWithKeys(fn (MenuAddOnGroup $group): array => [
-                $group->getKey() => sprintf('%s — %s', $group->name, self::ruleSummary($group->is_required, $group->max_picks)),
+                $group->id => sprintf('%s — %s', $group->name, self::ruleSummary($group->is_required, $group->max_picks)),
             ])
             ->all();
     }
@@ -403,11 +406,11 @@ class MenuAddOnGroupForm
     {
         // Typed in rupees, stored in paise, under the same name — converted
         // in place, so there is nothing left to unset. See PricingFields::store().
-        $data['price'] = blank($data['price'] ?? null) ? 0 : $currency->toMinorUnits($data['price']);
+        $data['price'] = blank($data['price'] ?? null) ? 0 : $currency->toMinorUnits(PricingFields::typedNumber($data['price']));
 
         // Whatever the picked code carries, copied onto the option and then
         // let go. Blank stays null, which means "taxed with the item".
-        $taxCode = blank($data['tax_code_id'] ?? null) ? null : TaxCode::query()->find((int) $data['tax_code_id']);
+        $taxCode = blank($data['tax_code_id'] ?? null) ? null : TaxCode::query()->find(FormData::integer($data, 'tax_code_id'));
 
         $data['tax_rate'] = $taxCode?->tax_rate;
         $data['hsn_sac_code'] = $taxCode?->code;
@@ -447,14 +450,14 @@ class MenuAddOnGroupForm
      */
     private static function fillOption(array $data, Currency $currency): array
     {
-        $minorUnits = (int) ($data['price'] ?? 0);
+        $minorUnits = FormData::integer($data, 'price');
 
         $data['price'] = $minorUnits === 0 ? null : $currency->toMajorUnits($minorUnits);
 
         // Worked out from what the option stored, because nothing keeps the id.
         $data['tax_code_id'] = PricingFields::taxCodeIdFor(
-            $data['hsn_sac_code'] ?? null,
-            $data['tax_rate'] ?? null,
+            FormData::text($data, 'hsn_sac_code'),
+            FormData::integerOrNull($data, 'tax_rate'),
         );
 
         return $data;
@@ -467,6 +470,6 @@ class MenuAddOnGroupForm
     {
         $tenant = Filament::getTenant();
 
-        return $tenant instanceof Tenant ? $tenant->getKey() : null;
+        return $tenant instanceof Tenant ? $tenant->id : null;
     }
 }

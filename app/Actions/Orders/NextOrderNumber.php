@@ -42,10 +42,11 @@ final readonly class NextOrderNumber
         // The queue. Nothing is read from the row: holding it is the point.
         DB::table('tenants')->where('id', $tenant->getKey())->lockForUpdate()->first();
 
-        $highest = (int) Order::query()
+        $highest = Order::query()
             ->where('tenant_id', $tenant->getKey())
             ->whereDate('numbered_on', $today)
             ->max('number');
+        $highest = is_numeric($highest) ? (int) $highest : 0;
 
         return ['number' => $highest + 1, 'numberedOn' => $today];
     }

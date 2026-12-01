@@ -110,7 +110,7 @@ class Charge extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeActive(Builder $query): void
     {
@@ -120,7 +120,7 @@ class Charge extends Model
     /**
      * The charges a bill from this menu carries: the ones attached to it.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeForMenu(Builder $query, int $menuId): void
     {
@@ -128,7 +128,7 @@ class Charge extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeInMenuOrder(Builder $query): void
     {

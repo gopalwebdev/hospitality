@@ -24,7 +24,7 @@ class MenuRailFactory extends Factory
             'tenant_id' => Tenant::factory(),
             'menu_id' => fn (array $attributes): int => Menu::factory()
                 ->create(['tenant_id' => $attributes['tenant_id']])
-                ->getKey(),
+                ->id,
             'type' => MenuRailType::Featured,
             'position' => fake()->numberBetween(0, 20),
         ];

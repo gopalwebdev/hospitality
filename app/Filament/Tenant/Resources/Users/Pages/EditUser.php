@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources\Users\Pages;
 
 use App\Actions\Tenants\SetTenantUserRoles;
+use App\Filament\Schemas\FormData;
 use App\Filament\Tenant\Resources\Users\UserResource;
 use App\Models\User;
 use Filament\Resources\Pages\EditRecord;
@@ -38,7 +39,7 @@ class EditUser extends EditRecord
         // A disabled roles field is never dehydrated, so an absent key means
         // "leave them alone" rather than "clear them".
         $roleNames = array_key_exists('roles', $data)
-            ? array_values((array) $data['roles'])
+            ? FormData::strings($data, 'roles')
             : null;
 
         unset($data['roles']);

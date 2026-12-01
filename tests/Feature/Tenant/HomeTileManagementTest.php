@@ -46,7 +46,7 @@ function tileLabelled(string $label): HomeTile
 it('lets a tenant owner arrange the home screen', function (): void {
     $tenant = Tenant::factory()->create();
     $tile = HomeTile::factory()
-        ->openingMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->openingMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     $owner = enterTenantPanel($tenant, RoleEnum::Owner);
@@ -63,7 +63,7 @@ it('lets a tenant owner arrange the home screen', function (): void {
 it('lets staff see the home screen but not rearrange it', function (): void {
     $tenant = Tenant::factory()->create();
     $tile = HomeTile::factory()
-        ->openingMenu(Menu::factory()->create(['tenant_id' => $tenant->getKey()]))
+        ->openingMenu(Menu::factory()->create(['tenant_id' => $tenant->id]))
         ->create();
 
     $staff = enterTenantPanel($tenant, RoleEnum::Staff);
@@ -90,7 +90,7 @@ it('keeps someone with no role off the home screen page', function (): void {
 
 it('creates a tile that opens one of this tenant\'s menus', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
@@ -99,16 +99,16 @@ it('creates a tile that opens one of this tenant\'s menus', function (): void {
         ->callAction(TestAction::make('create')->table(), [
             'label' => [Locale::English->value => 'Our menu', Locale::Tamil->value => 'எங்கள் மெனு'],
             'action' => HomeTileAction::Menu->value,
-            'menu_id' => $menu->getKey(),
+            'menu_id' => $menu->id,
             'is_active' => true,
         ])
         ->assertHasNoActionErrors();
 
     $tile = tileLabelled('Our menu');
 
-    expect($tile->tenant_id)->toBe($tenant->getKey())
+    expect($tile->tenant_id)->toBe($tenant->id)
         ->and($tile->action)->toBe(HomeTileAction::Menu)
-        ->and($tile->menu_id)->toBe($menu->getKey())
+        ->and($tile->menu_id)->toBe($menu->id)
         ->and($tile->document_path)->toBeNull()
         ->and($tile->getTranslation('label', Locale::Tamil->value))->toBe('எங்கள் மெனு');
 });
@@ -137,15 +137,15 @@ it('creates a tile that shows an uploaded PDF', function (): void {
 
     // A directory per tenant, so uploads are separated on the disk as well
     // as by the route that serves them.
-    expect($tile->document_path)->toStartWith('home-tiles/'.$tenant->getKey().'/')
-        ->and(Storage::disk('local')->exists($tile->document_path))->toBeTrue();
+    expect($tile->document_path)->toStartWith('home-tiles/'.$tenant->id.'/')
+        ->and(Storage::disk('local')->exists($tile->document_path ?? ''))->toBeTrue();
 });
 
 it('stores a tile\'s picture on the private disk', function (): void {
     Storage::fake('local');
 
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
@@ -155,7 +155,7 @@ it('stores a tile\'s picture on the private disk', function (): void {
             'label' => [Locale::English->value => 'Our menu'],
             'image_path' => UploadedFile::fake()->image('tile.jpg', 1200, 675),
             'action' => HomeTileAction::Menu->value,
-            'menu_id' => $menu->getKey(),
+            'menu_id' => $menu->id,
             'is_active' => true,
         ])
         ->assertHasNoActionErrors();
@@ -163,12 +163,12 @@ it('stores a tile\'s picture on the private disk', function (): void {
     $tile = tileLabelled('Our menu');
 
     expect($tile->hasImage())->toBeTrue()
-        ->and(Storage::disk('local')->exists($tile->image_path))->toBeTrue();
+        ->and(Storage::disk('local')->exists($tile->image_path ?? ''))->toBeTrue();
 });
 
 it('lets a tile be created with no picture yet', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
@@ -179,7 +179,7 @@ it('lets a tile be created with no picture yet', function (): void {
         ->callAction(TestAction::make('create')->table(), [
             'label' => [Locale::English->value => 'Our menu'],
             'action' => HomeTileAction::Menu->value,
-            'menu_id' => $menu->getKey(),
+            'menu_id' => $menu->id,
             'is_active' => true,
         ])
         ->assertHasNoActionErrors();
@@ -189,7 +189,7 @@ it('lets a tile be created with no picture yet', function (): void {
 
 it('requires the label in the fallback language', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
@@ -198,7 +198,7 @@ it('requires the label in the fallback language', function (): void {
         ->callAction(TestAction::make('create')->table(), [
             'label' => [Locale::Tamil->value => 'எங்கள் மெனு'],
             'action' => HomeTileAction::Menu->value,
-            'menu_id' => $menu->getKey(),
+            'menu_id' => $menu->id,
             'is_active' => true,
         ])
         ->assertHasActionErrors(['label.'.Locale::English->value]);
@@ -212,7 +212,7 @@ it('requires the label in the fallback language', function (): void {
 
 it('refuses a menu tile with no menu chosen', function (): void {
     $tenant = Tenant::factory()->create();
-    Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
@@ -248,24 +248,24 @@ it('refuses to save a tile with no destination, whatever the form says', functio
     expect(fn () => HomeTile::query()->create([
         'label' => [Locale::English->value => 'Nowhere'],
         'action' => HomeTileAction::Menu,
-    ])->forceFill(['tenant_id' => $tenant->getKey()])->save())
+    ])->forceFill(['tenant_id' => $tenant->id])->save())
         ->toThrow(LogicException::class);
 });
 
 it('clears the destination a tile no longer uses when its action changes', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $tile = HomeTile::factory()->openingMenu($menu)->create();
 
     // Switching to a PDF must not leave the old menu id behind, or the tile
     // would carry two destinations and only one of them would be used.
     $tile->update([
         'action' => HomeTileAction::Pdf,
-        'document_path' => 'home-tiles/'.$tenant->getKey().'/wine.pdf',
+        'document_path' => 'home-tiles/'.$tenant->id.'/wine.pdf',
     ]);
 
     expect($tile->refresh()->menu_id)->toBeNull()
-        ->and($tile->document_path)->toBe('home-tiles/'.$tenant->getKey().'/wine.pdf');
+        ->and($tile->document_path)->toBe('home-tiles/'.$tenant->id.'/wine.pdf');
 });
 
 /*
@@ -276,7 +276,7 @@ it('clears the destination a tile no longer uses when its action changes', funct
 
 it('fills the edit form with every language, not just the current one', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $row = HomeRow::factory()->ofTenant($tenant)->create();
     $tile = HomeTile::factory()->openingMenu($menu)->inRow($row)->create([
         'label' => [Locale::English->value => 'Our menu', Locale::Tamil->value => 'எங்கள் மெனு'],
@@ -297,7 +297,7 @@ it('shows only the tiles in the row being edited', function (): void {
 
     $myRow = HomeRow::factory()->ofTenant($mine)->create();
     $myTile = HomeTile::factory()
-        ->openingMenu(Menu::factory()->create(['tenant_id' => $mine->getKey()]))
+        ->openingMenu(Menu::factory()->create(['tenant_id' => $mine->id]))
         ->inRow($myRow)
         ->create();
 
@@ -305,7 +305,7 @@ it('shows only the tiles in the row being edited', function (): void {
     // relation manager forgot to scope: HomeTileObserver refuses it.
     $theirRow = HomeRow::factory()->ofTenant($theirs)->create();
     $theirTile = HomeTile::factory()
-        ->openingMenu(Menu::factory()->create(['tenant_id' => $theirs->getKey()]))
+        ->openingMenu(Menu::factory()->create(['tenant_id' => $theirs->id]))
         ->inRow($theirRow)
         ->create();
 
@@ -318,7 +318,7 @@ it('shows only the tiles in the row being edited', function (): void {
 
 it('orders the tiles the way the home screen shows them', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
 
     $row = HomeRow::factory()->ofTenant($tenant)->create();
     $last = HomeTile::factory()->openingMenu($menu)->inRow($row)->create(['position' => 5]);
@@ -332,21 +332,21 @@ it('orders the tiles the way the home screen shows them', function (): void {
 
 it('leaves a menu alone when a tile pointing at it is deleted', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $tile = HomeTile::factory()->openingMenu($menu)->create();
 
     $tile->delete();
 
-    expect(Menu::query()->whereKey($menu->getKey())->exists())->toBeTrue();
+    expect(Menu::query()->whereKey($menu->id)->exists())->toBeTrue();
 });
 
 it('takes a tenant\'s tiles with it when the menu they open is deleted', function (): void {
     $tenant = Tenant::factory()->create();
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $tile = HomeTile::factory()->openingMenu($menu)->create();
 
     // The cascade is deliberate: a tile whose menu is gone would open nothing.
     $menu->delete();
 
-    expect(HomeTile::query()->whereKey($tile->getKey())->exists())->toBeFalse();
+    expect(HomeTile::query()->whereKey($tile->id)->exists())->toBeFalse();
 });

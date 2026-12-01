@@ -39,9 +39,9 @@ class OrderFactory extends Factory
         // The menu brings the tenant with it.
         return [
             'menu_id' => Menu::factory(),
-            'tenant_id' => fn (array $attributes): int => (int) Menu::query()
+            'tenant_id' => fn (array $attributes): int => Menu::query()
                 ->whereKey($attributes['menu_id'])
-                ->value('tenant_id'),
+                ->firstOrFail(['tenant_id'])->tenant_id,
             // The tenant's own count for the day. PlaceOrder takes this under
             // a lock; a factory-made order only needs a plausible one, and a
             // sequence keeps two orders in one test apart.

@@ -8,6 +8,7 @@ use App\Models\Menu;
 use App\Models\MenuCombo;
 use App\Models\Tenant;
 use Illuminate\Database\Eloquent\Factories\Factory;
+use Illuminate\Support\Arr;
 
 /**
  * @extends Factory<MenuCombo>
@@ -21,10 +22,10 @@ class MenuComboFactory extends Factory
     {
         // The number keeps the name unique; see MenuCategoryFactory for why the
         // word is not drawn with unique() too.
-        $name = fake()->randomElement([
+        $name = collect([
             'Family Feast', 'Lunch Box', 'Burger Meal', 'Biryani Combo',
             'Snack Pack', 'Dinner for Two', 'Party Platter',
-        ]).' '.fake()->unique()->numberBetween(1, 9999);
+        ])->random().' '.fake()->unique()->numberBetween(1, 9999);
 
         return [
             // The tenant is chosen first and the menu follows it, exactly
@@ -33,7 +34,7 @@ class MenuComboFactory extends Factory
             'tenant_id' => Tenant::factory(),
             'menu_id' => fn (array $attributes): int => Menu::factory()
                 ->create(['tenant_id' => $attributes['tenant_id']])
-                ->getKey(),
+                ->id,
             'name' => [Locale::English->value => $name],
             'description' => [Locale::English->value => fake()->sentence()],
             'price' => fake()->numberBetween(20000, 120000),
@@ -63,11 +64,11 @@ class MenuComboFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'name' => [
-                Locale::English->value => $attributes['name'][Locale::English->value],
+                Locale::English->value => data_get($attributes, 'name.'.Locale::English->value),
                 Locale::Tamil->value => 'சேர்க்கை '.fake()->unique()->numberBetween(1, 9999),
             ],
             'description' => [
-                Locale::English->value => $attributes['description'][Locale::English->value],
+                Locale::English->value => data_get($attributes, 'description.'.Locale::English->value),
                 Locale::Tamil->value => 'சிறந்த சேர்க்கை.',
             ],
         ]);
@@ -79,7 +80,7 @@ class MenuComboFactory extends Factory
     public function discounted(): static
     {
         return $this->state(fn (array $attributes): array => [
-            'original_price' => $attributes['price'] + 5000,
+            'original_price' => Arr::integer($attributes, 'price') + 5000,
         ]);
     }
 

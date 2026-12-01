@@ -46,7 +46,7 @@ class EditTenant extends EditRecord
         $tenant = $this->getRecord();
 
         return implode(' · ', [
-            $tenant->slug.'.'.config('app.domain'),
+            $tenant->slug.'.'.config()->string('app.domain'),
             $tenant->type->label(),
             $tenant->is_active ? 'Open for business' : 'Storefront offline',
         ]);

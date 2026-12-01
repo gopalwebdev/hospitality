@@ -78,16 +78,16 @@ final class StockActions
             ])
             ->action(function (array $data, MenuItem $record): void {
                 $isAdd = ($data['mode'] ?? self::SET) === self::ADD && $record->tracksStock();
-                $quantity = (int) $data['quantity'];
+                $quantity = is_numeric($data['quantity'] ?? null) ? (int) $data['quantity'] : 0;
                 $user = Auth::user();
 
                 app(ApplyStockChanges::class)(
                     [$isAdd
-                        ? StockChange::add(MenuItem::class, $record->getKey(), $quantity)
-                        : StockChange::setTo(MenuItem::class, $record->getKey(), $quantity)],
+                        ? StockChange::add(MenuItem::class, $record->id, $quantity)
+                        : StockChange::setTo(MenuItem::class, $record->id, $quantity)],
                     $isAdd ? StockMovementReason::Restock : StockMovementReason::Count,
                     user: $user instanceof User ? $user : null,
-                    note: filled($data['note'] ?? null) ? (string) $data['note'] : null,
+                    note: is_string($data['note'] ?? null) && filled($data['note']) ? $data['note'] : null,
                 );
             })
             ->successNotificationTitle(__('panel.stock.saved'));

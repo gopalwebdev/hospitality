@@ -11,6 +11,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Enums\PaymentState;
 use App\Exceptions\PaymentRefused;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PaymentFields;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Schemas\TranslatedFields;
@@ -207,8 +208,7 @@ class OrdersTable
             // name — or the badge reads a wrong number with no error.
             ->modifyQueryUsing(fn (Builder $query): Builder => $query
                 ->with(['menu' => fn ($menu) => $menu->select(['id', 'name'])])
-                ->withSum(['paymentAllocations as amount_paid' => fn ($allocations) => $allocations
-                    ->whereHas('payment', fn ($payment) => $payment->live())], 'amount'))
+                ->withSum('livePaymentAllocations as amount_paid', 'amount'))
             ->emptyStateHeading(__('panel.orders.empty_heading'))
             ->emptyStateDescription(__('panel.orders.empty_description'))
             ->emptyStateIcon(Heroicon::OutlinedShoppingBag);
@@ -259,13 +259,13 @@ class OrdersTable
                     ->visible(fn (Get $get): bool => $get('period') === OrderPeriod::Custom->value),
             ])
             ->query(function (Builder $query, array $data): Builder {
-                [$from, $until] = self::placedBetweenRange($data);
+                [$from, $until] = self::placedBetweenRange(FormData::fields($data));
 
                 return $query
                     ->when($from, fn (Builder $query, CarbonInterface $day): Builder => $query->whereDate('orders.created_at', '>=', $day))
                     ->when($until, fn (Builder $query, CarbonInterface $day): Builder => $query->whereDate('orders.created_at', '<=', $day));
             })
-            ->indicateUsing(fn (array $data): ?string => self::placedBetweenIndicator($data));
+            ->indicateUsing(fn (array $data): ?string => self::placedBetweenIndicator(FormData::fields($data)));
     }
 
     /**
@@ -279,7 +279,7 @@ class OrdersTable
      */
     private static function placedBetweenRange(array $data): array
     {
-        $period = OrderPeriod::tryFrom((string) ($data['period'] ?? ''));
+        $period = OrderPeriod::tryFrom(FormData::text($data, 'period') ?? '');
 
         if (! $period instanceof OrderPeriod) {
             return [null, null];
@@ -290,8 +290,8 @@ class OrdersTable
         }
 
         return [
-            filled($data['from'] ?? null) ? Date::parse((string) $data['from'])->startOfDay() : null,
-            filled($data['until'] ?? null) ? Date::parse((string) $data['until'])->startOfDay() : null,
+            ($from = FormData::text($data, 'from')) !== null ? Date::parse($from)->startOfDay() : null,
+            ($until = FormData::text($data, 'until')) !== null ? Date::parse($until)->startOfDay() : null,
         ];
     }
 
@@ -306,7 +306,7 @@ class OrdersTable
      */
     private static function placedBetweenIndicator(array $data): ?string
     {
-        $period = OrderPeriod::tryFrom((string) ($data['period'] ?? ''));
+        $period = OrderPeriod::tryFrom(FormData::text($data, 'period') ?? '');
 
         if (! $period instanceof OrderPeriod) {
             return null;
@@ -419,7 +419,7 @@ class OrdersTable
             ->color('warning')
             ->authorize('change')
             ->visible(fn (Order $record): bool => $record->canBeChanged())
-            ->url(fn (Order $record): string => TakeOrder::getUrl().'?order='.$record->getKey());
+            ->url(fn (Order $record): string => TakeOrder::getUrl().'?order='.$record->id);
     }
 
     /**
@@ -479,10 +479,10 @@ class OrdersTable
                 PaymentFields::note(),
             ])
             ->action(function (array $data, Order $record) use ($currency): void {
-                $method = PaymentMethod::from((string) $data['method']);
-                $amount = $currency->toMinorUnits($data['amount']);
+                $method = PaymentMethod::from(FormData::text($data, 'method') ?? '');
+                $amount = $currency->toMinorUnits(PricingFields::typedNumber($data['amount']));
                 $device = filled($data['payment_device_id'] ?? null)
-                    ? PaymentDevice::query()->find((int) $data['payment_device_id'])
+                    ? PaymentDevice::query()->find(FormData::integer($data, 'payment_device_id'))
                     : null;
                 $user = Auth::user();
 
@@ -491,10 +491,10 @@ class OrdersTable
                         self::tenant(),
                         $method,
                         $amount,
-                        [$record->getKey() => $amount],
+                        [$record->id => $amount],
                         $device,
-                        filled($data['reference'] ?? null) ? (string) $data['reference'] : null,
-                        filled($data['note'] ?? null) ? (string) $data['note'] : null,
+                        FormData::text($data, 'reference'),
+                        FormData::text($data, 'note'),
                         $user instanceof User ? $user : null,
                     );
                 } catch (PaymentRefused $exception) {
@@ -544,8 +544,7 @@ class OrdersTable
     {
         $fresh = Order::query()
             ->whereKey($record->getKey())
-            ->withSum(['paymentAllocations as amount_paid' => fn ($allocations) => $allocations
-                ->whereHas('payment', fn ($payment) => $payment->live())], 'amount')
+            ->withSum('livePaymentAllocations as amount_paid', 'amount')
             ->firstOrFail();
 
         $record->setRawAttributes($fresh->getAttributes());
@@ -597,7 +596,7 @@ class OrdersTable
 
             ->inReadingOrder()
             ->get()
-            ->mapWithKeys(fn (Location $location): array => [$location->getKey() => $location->name])
+            ->mapWithKeys(fn (Location $location): array => [$location->id => $location->name])
             ->all());
     }
 }

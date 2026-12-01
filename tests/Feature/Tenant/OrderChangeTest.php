@@ -51,7 +51,7 @@ function orderableSetup(int $stock = 20): array
     $tenant = Tenant::factory()->create();
     taxTenantAt($tenant, 500);
 
-    $menu = Menu::factory()->create(['tenant_id' => $tenant->getKey()]);
+    $menu = Menu::factory()->create(['tenant_id' => $tenant->id]);
     $item = MenuItem::factory()
         ->inCategory(MenuCategory::factory()->inMenu($menu)->create())
         ->stocked($stock)
@@ -68,9 +68,9 @@ function orderableSetup(int $stock = 20): array
 function basketOf(MenuItem $item, int $quantity): array
 {
     return [[
-        'key' => 'item:'.$item->getKey(),
+        'key' => 'item:'.$item->id,
         'type' => PriceBasket::ITEM,
-        'id' => $item->getKey(),
+        'id' => $item->id,
         'quantity' => $quantity,
         'choices' => [],
     ]];
@@ -126,7 +126,7 @@ it('writes the give-back and the fresh take as their own movements', function ()
     app(ReviseOrder::class)($tenant, $order, $menu, basketOf($item, 3));
 
     $reasons = StockMovement::query()
-        ->where('order_id', $order->getKey())
+        ->where('order_id', $order->id)
         ->orderBy('id')
         ->pluck('reason')
         ->all();
@@ -151,7 +151,7 @@ it('refuses to change an order a payment stands against', function (): void {
     [$tenant, $menu, $item] = orderableSetup();
     $order = app(PlaceOrder::class)($tenant, $menu, basketOf($item, 1));
 
-    app(RecordPayment::class)($tenant, PaymentMethod::Cash, 1000, [$order->getKey() => 1000]);
+    app(RecordPayment::class)($tenant, PaymentMethod::Cash, 1000, [$order->id => 1000]);
 
     app(ReviseOrder::class)($tenant, $order->refresh(), $menu, basketOf($item, 3));
 })->throws(LogicException::class, 'void it before');
@@ -213,7 +213,7 @@ it('withholds Change from an order a payment already stands against', function (
     [$tenant, $menu, $item] = orderableSetup();
     $order = app(PlaceOrder::class)($tenant, $menu, basketOf($item, 1));
 
-    app(RecordPayment::class)($tenant, PaymentMethod::Cash, 1000, [$order->getKey() => 1000]);
+    app(RecordPayment::class)($tenant, PaymentMethod::Cash, 1000, [$order->id => 1000]);
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
@@ -229,17 +229,17 @@ it('opens the counter with the order already in its basket, and saves the change
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $page = Livewire::withQueryParams(['order' => $order->getKey()])->test(TakeOrder::class);
+    $page = Livewire::withQueryParams(['order' => $order->id])->test(TakeOrder::class);
 
     expect($page->get('lines'))->toHaveCount(1)
-        ->and($page->get('lines')[0]['quantity'])->toBe(2)
-        ->and($page->instance()->isChangingAnOrder())->toBeTrue()
+        ->and(data_get($page->get('lines'), '0.quantity'))->toBe(2)
+        ->and(componentOf($page, TakeOrder::class)->isChangingAnOrder())->toBeTrue()
         // Changing an order opens the same one page as taking one, with the
         // place it was taken for already filled in rather than re-picked.
         ->and($page->get('data.location_id'))->toBe($order->location_id);
 
     $page->assertSee('Changing order '.$order->reference())
-        ->call('increment', 'item:'.$item->getKey())
+        ->call('increment', 'item:'.$item->id)
         ->call('placeOrder')
         ->assertRedirect();
 
@@ -255,9 +255,9 @@ it('treats a link to an order it may no longer change as a new order', function 
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    $page = Livewire::withQueryParams(['order' => $order->getKey()])->test(TakeOrder::class);
+    $page = Livewire::withQueryParams(['order' => $order->id])->test(TakeOrder::class);
 
-    expect($page->instance()->isChangingAnOrder())->toBeFalse()
+    expect(componentOf($page, TakeOrder::class)->isChangingAnOrder())->toBeFalse()
         ->and($page->get('lines'))->toBe([]);
 });
 
@@ -268,10 +268,10 @@ it('moves one of the orders running at a room along from the counter itself', fu
 
     enterTenantPanel($tenant, RoleEnum::Staff);
 
-    Livewire::withQueryParams(['location' => $room->getKey()])
+    Livewire::withQueryParams(['location' => $room->id])
         ->test(TakeOrder::class)
         ->assertSee('Orders here today')
-        ->callAction(TestAction::make('advanceOrder')->arguments(['order' => $order->getKey()]))
+        ->callAction(TestAction::make('advanceOrder')->arguments(['order' => $order->id]))
         ->assertHasNoActionErrors();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Accepted);
@@ -303,13 +303,13 @@ it('mounts the counter\'s own actions by the name the browser sends', function (
     foreach ([$counter->advanceOrderAction(), $counter->viewOrderAction(), $counter->changeOrderAction()] as $action) {
         $rendered = $action->getName();
 
-        expect(method_exists($counter, $rendered.'Action') || method_exists($counter, $rendered))
+        expect(method_exists($counter, $rendered.'Action') || method_exists($counter, (string) $rendered))
             ->toBeTrue("[{$rendered}] renders but no method of that name resolves it");
     }
 
     Livewire::test(TakeOrder::class)
-        ->set('data.location_id', $room->getKey())
-        ->callAction(TestAction::make('advanceOrder')->arguments(['order' => $order->getKey()]));
+        ->set('data.location_id', $room->id)
+        ->callAction(TestAction::make('advanceOrder')->arguments(['order' => $order->id]));
 
     expect($order->refresh()->status)->toBe(OrderStatus::Accepted);
 });

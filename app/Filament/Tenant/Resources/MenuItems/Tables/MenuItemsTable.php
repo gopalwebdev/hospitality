@@ -4,6 +4,7 @@ namespace App\Filament\Tenant\Resources\MenuItems\Tables;
 
 use App\Enums\Diet;
 use App\Enums\ItemAvailability;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Schemas\TranslatedFields;
 use App\Filament\Tables\StockActions;
@@ -149,8 +150,8 @@ class MenuItemsTable
                             MenuCategory::query()
                                 ->select('id')
                                 ->where(fn (Builder $branch): Builder => $branch
-                                    ->whereKey((int) $data['value'])
-                                    ->orWhere('parent_id', (int) $data['value'])),
+                                    ->whereKey(FormData::integer($data, 'value'))
+                                    ->orWhere('parent_id', FormData::integer($data, 'value'))),
                         ),
                     )),
 
@@ -165,7 +166,7 @@ class MenuItemsTable
                     ->searchable()
                     ->query(fn (Builder $query, array $data): Builder => $query->when(
                         filled($data['value'] ?? null),
-                        fn (Builder $inSubCategory): Builder => $inSubCategory->where('menu_category_id', (int) $data['value']),
+                        fn (Builder $inSubCategory): Builder => $inSubCategory->where('menu_category_id', FormData::integer($data, 'value')),
                     )),
 
                 // The marks are a list, so the filter asks whether the item
@@ -209,8 +210,8 @@ class MenuItemsTable
                     ->tooltip(__('panel.arrangement.edit'))
                     // The item form is laid out in columns for the whole width.
                     ->modalWidth(Width::Full)
-                    ->mutateRecordDataUsing(fn (array $data, MenuItem $record): array => MenuItemForm::fill($data, $record))
-                    ->using(fn (array $data, MenuItem $record): MenuItem => MenuItemForm::update($record, $data)),
+                    ->mutateRecordDataUsing(fn (array $data, MenuItem $record): array => MenuItemForm::fill(FormData::fields($data), $record))
+                    ->using(fn (array $data, MenuItem $record): MenuItem => MenuItemForm::update($record, FormData::fields($data))),
 
                 DeleteAction::make()
                     ->iconButton()
@@ -246,7 +247,7 @@ class MenuItemsTable
     {
         $value = $livewire->getTableFilterState($filter)['value'] ?? null;
 
-        return filled($value) ? (int) $value : null;
+        return is_numeric($value) ? (int) $value : null;
     }
 
     /**
@@ -256,7 +257,7 @@ class MenuItemsTable
     {
         $tenant = Filament::getTenant();
 
-        return $tenant instanceof Tenant ? $tenant->getKey() : null;
+        return $tenant instanceof Tenant ? $tenant->id : null;
     }
 
     /**

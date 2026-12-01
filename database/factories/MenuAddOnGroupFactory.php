@@ -19,9 +19,9 @@ class MenuAddOnGroupFactory extends Factory
     {
         // The number keeps the name unique; see MenuCategoryFactory for why the
         // word is not drawn with unique() too.
-        $name = fake()->randomElement([
+        $name = collect([
             'Spice level', 'Choose your bread', 'Extras', 'Portion', 'Sides', 'Sugar',
-        ]).' '.fake()->unique()->numberBetween(1, 9999);
+        ])->random().' '.fake()->unique()->numberBetween(1, 9999);
 
         // Optional by default: most groups are extras a guest may skip.
         return [
@@ -60,7 +60,7 @@ class MenuAddOnGroupFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'name' => [
-                Locale::English->value => $attributes['name'][Locale::English->value],
+                Locale::English->value => data_get($attributes, 'name.'.Locale::English->value),
                 Locale::Tamil->value => 'தேர்வு '.fake()->unique()->numberBetween(1, 9999),
             ],
         ]);

@@ -38,7 +38,7 @@ beforeEach(function (): void {
 function orderOwing(Tenant $tenant, int $total): Order
 {
     return Order::factory()->create([
-        'tenant_id' => $tenant->getKey(),
+        'tenant_id' => $tenant->id,
         'status' => OrderStatus::Placed,
         'subtotal' => $total,
         'tax' => 0,
@@ -53,9 +53,9 @@ it('records a payment against one order and settles it', function (): void {
     $tenant = Tenant::factory()->create();
     $order = orderOwing($tenant, 50000);
 
-    $payment = app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->getKey() => 50000]);
+    $payment = app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->id => 50000]);
 
-    expect($payment->tenant_id)->toBe($tenant->getKey())
+    expect($payment->tenant_id)->toBe($tenant->id)
         ->and($payment->amount)->toBe(50000)
         ->and($order->fresh()?->amountPaid())->toBe(50000)
         ->and($order->fresh()?->amountOutstanding())->toBe(0)
@@ -73,7 +73,7 @@ it('settles several orders with one payment', function (): void {
         $tenant,
         PaymentMethod::CreditCard,
         240000,
-        [$first->getKey() => 90000, $second->getKey() => 150000],
+        [$first->id => 90000, $second->id => 150000],
         reference: 'APPROVAL-4471',
     );
 
@@ -87,12 +87,12 @@ it('splits one order across two methods', function (): void {
     $tenant = Tenant::factory()->create();
     $order = orderOwing($tenant, 100000);
 
-    app(RecordPayment::class)($tenant, PaymentMethod::Cash, 40000, [$order->getKey() => 40000]);
+    app(RecordPayment::class)($tenant, PaymentMethod::Cash, 40000, [$order->id => 40000]);
 
     expect($order->fresh()?->paymentState())->toBe(PaymentState::PartlyPaid)
         ->and($order->fresh()?->amountOutstanding())->toBe(60000);
 
-    app(RecordPayment::class)($tenant, PaymentMethod::Upi, 60000, [$order->getKey() => 60000]);
+    app(RecordPayment::class)($tenant, PaymentMethod::Upi, 60000, [$order->id => 60000]);
 
     expect($order->fresh()?->amountPaid())->toBe(100000)
         ->and($order->fresh()?->paymentState())->toBe(PaymentState::Paid);
@@ -102,7 +102,7 @@ it('refuses to overpay an order', function (): void {
     $tenant = Tenant::factory()->create();
     $order = orderOwing($tenant, 50000);
 
-    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::Cash, 60000, [$order->getKey() => 60000]))
+    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::Cash, 60000, [$order->id => 60000]))
         ->toThrow(PaymentRefused::class);
 
     // Refused outright: nothing is written at all.
@@ -114,7 +114,7 @@ it('refuses allocations that do not add up to the payment', function (): void {
     $tenant = Tenant::factory()->create();
     $order = orderOwing($tenant, 50000);
 
-    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->getKey() => 40000]))
+    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->id => 40000]))
         ->toThrow(PaymentRefused::class);
 
     expect(Payment::query()->withoutGlobalScopes()->count())->toBe(0);
@@ -125,12 +125,12 @@ it('refuses a cancelled order and an order of another tenant', function (): void
     $cancelled = orderOwing($tenant, 50000);
     app(CancelOrder::class)($cancelled);
 
-    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$cancelled->getKey() => 50000]))
+    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$cancelled->id => 50000]))
         ->toThrow(PaymentRefused::class);
 
     $foreign = orderOwing(Tenant::factory()->create(), 50000);
 
-    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$foreign->getKey() => 50000]))
+    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$foreign->id => 50000]))
         ->toThrow(PaymentRefused::class);
 });
 
@@ -141,12 +141,12 @@ it('refuses a device that does not fit the method', function (): void {
 
     // A card is not swiped through a QR code: PaymentMethod::deviceKind() is
     // the single place that pairing is stated.
-    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::CreditCard, 50000, [$order->getKey() => 50000], $qrCode))
+    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::CreditCard, 50000, [$order->id => 50000], $qrCode))
         ->toThrow(PaymentRefused::class);
 
     $foreignMachine = PaymentDevice::factory()->cardMachine()->create();
 
-    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::CreditCard, 50000, [$order->getKey() => 50000], $foreignMachine))
+    expect(fn () => app(RecordPayment::class)($tenant, PaymentMethod::CreditCard, 50000, [$order->id => 50000], $foreignMachine))
         ->toThrow(PaymentRefused::class);
 });
 
@@ -161,7 +161,7 @@ it('clears the device and reference cash does not carry', function (): void {
         $tenant,
         PaymentMethod::Cash,
         50000,
-        [$order->getKey() => 50000],
+        [$order->id => 50000],
         $machine,
         'TYPED-ANYWAY',
     );
@@ -182,15 +182,15 @@ it('keeps the device a card was actually swiped on', function (): void {
         $tenant,
         PaymentMethod::DebitCard,
         50000,
-        [$order->getKey() => 50000],
+        [$order->id => 50000],
         $machine,
         'APPROVAL-99',
         recordedBy: $user,
     );
 
-    expect($payment->payment_device_id)->toBe($machine->getKey())
+    expect($payment->payment_device_id)->toBe($machine->id)
         ->and($payment->reference)->toBe('APPROVAL-99')
-        ->and($payment->recorded_by_user_id)->toBe($user->getKey());
+        ->and($payment->recorded_by_user_id)->toBe($user->id);
 });
 
 it('gives the money back to the order when a payment is voided', function (): void {
@@ -198,7 +198,7 @@ it('gives the money back to the order when a payment is voided', function (): vo
     $order = orderOwing($tenant, 50000);
     $user = User::factory()->create();
 
-    $payment = app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->getKey() => 50000]);
+    $payment = app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->id => 50000]);
 
     expect($order->fresh()?->paymentState())->toBe(PaymentState::Paid);
 
@@ -208,7 +208,7 @@ it('gives the money back to the order when a payment is voided', function (): vo
     // longer live money, so the order owes again.
     expect($payment->fresh()?->isVoided())->toBeTrue()
         ->and($payment->fresh()?->void_reason)->toBe('Charged to the wrong room')
-        ->and($payment->fresh()?->voided_by_user_id)->toBe($user->getKey())
+        ->and($payment->fresh()?->voided_by_user_id)->toBe($user->id)
         ->and($payment->allocations()->count())->toBe(1)
         ->and($order->fresh()?->amountPaid())->toBe(0)
         ->and($order->fresh()?->paymentState())->toBe(PaymentState::Unpaid);
@@ -217,24 +217,24 @@ it('gives the money back to the order when a payment is voided', function (): vo
 it('refuses to void a payment twice', function (): void {
     $tenant = Tenant::factory()->create();
     $order = orderOwing($tenant, 50000);
-    $payment = app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->getKey() => 50000]);
+    $payment = app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->id => 50000]);
 
     app(VoidPayment::class)($payment);
 
-    expect(fn () => app(VoidPayment::class)($payment->fresh()))->toThrow(LogicException::class);
+    expect(fn () => app(VoidPayment::class)($payment->refresh()))->toThrow(LogicException::class);
 });
 
 it('refuses to cancel an order a payment still stands against', function (): void {
     $tenant = Tenant::factory()->create();
     $order = orderOwing($tenant, 50000);
-    $payment = app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->getKey() => 50000]);
+    $payment = app(RecordPayment::class)($tenant, PaymentMethod::Cash, 50000, [$order->id => 50000]);
 
     // Money first: staff void the payment before the order comes off, which
     // is the auditable order to do it in.
     expect(fn () => app(CancelOrder::class)($order))->toThrow(LogicException::class);
 
     app(VoidPayment::class)($payment);
-    app(CancelOrder::class)($order->fresh());
+    app(CancelOrder::class)($order->refresh());
 
     expect($order->fresh()?->status)->toBe(OrderStatus::Cancelled);
 });
@@ -249,9 +249,8 @@ it('counts only live payments when reading what an order has paid', function ():
     // voided payment — the badge reads the loaded one.
     $loaded = Order::query()
         ->withoutGlobalScopes()
-        ->whereKey($order->getKey())
-        ->withSum(['paymentAllocations as amount_paid' => fn ($allocations) => $allocations
-            ->whereHas('payment', fn ($payment) => $payment->live())], 'amount')
+        ->whereKey($order->id)
+        ->withSum('livePaymentAllocations as amount_paid', 'amount')
         ->sole();
 
     expect($loaded->amountPaid())->toBe(0)

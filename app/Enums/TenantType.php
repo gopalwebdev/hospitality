@@ -84,15 +84,13 @@ enum TenantType: string
      */
     public function locationKindOptions(): array
     {
-        return array_reduce(
-            $this->locationKinds(),
-            static function (array $options, LocationKind $kind): array {
-                $options[$kind->value] = $kind->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach ($this->locationKinds() as $kind) {
+            $options[$kind->value] = $kind->label();
+        }
+
+        return $options;
     }
 
     /**
@@ -102,14 +100,12 @@ enum TenantType: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $type): array {
-                $options[$type->value] = $type->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $type) {
+            $options[$type->value] = $type->label();
+        }
+
+        return $options;
     }
 }

@@ -79,14 +79,12 @@ enum HomeTileAction: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $action): array {
-                $options[$action->value] = $action->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $action) {
+            $options[$action->value] = $action->label();
+        }
+
+        return $options;
     }
 }

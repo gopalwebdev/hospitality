@@ -9,6 +9,7 @@ use App\Enums\LocationKind;
 use App\Enums\PaymentMethod;
 use App\Enums\Permission;
 use App\Exceptions\PaymentRefused;
+use App\Filament\Schemas\FormData;
 use App\Filament\Schemas\PaymentFields;
 use App\Filament\Schemas\PricingFields;
 use App\Filament\Schemas\TranslatedFields;
@@ -89,7 +90,7 @@ class LocationsTable
                     ->iconButton()
                     ->icon(Heroicon::OutlinedPencilSquare)
                     ->tooltip(__('panel.arrangement.edit'))
-                    ->mutateRecordDataUsing(fn (array $data, Location $record): array => LocationForm::fillTranslations($data, $record)),
+                    ->mutateRecordDataUsing(fn (array $data, Location $record): array => LocationForm::fillTranslations(FormData::fields($data), $record)),
 
                 DeleteAction::make()
                     ->iconButton()
@@ -140,7 +141,7 @@ class LocationsTable
                     ->multiple()
                     ->options(fn (): array => self::orderOptions($record, $currency))
                     ->default(fn (): array => self::outstandingOrders($record)
-                        ->map(fn (Order $order): int => $order->getKey())
+                        ->map(fn (Order $order): int => $order->id)
                         ->all())
                     ->required()
                     ->native(false),
@@ -154,14 +155,14 @@ class LocationsTable
                 PaymentFields::note(),
             ])
             ->action(function (array $data) use ($currency): void {
-                $method = PaymentMethod::from((string) $data['method']);
-                $amount = $currency->toMinorUnits($data['amount']);
+                $method = PaymentMethod::from(FormData::text($data, 'method') ?? '');
+                $amount = $currency->toMinorUnits(PricingFields::typedNumber($data['amount']));
                 $device = filled($data['payment_device_id'] ?? null)
-                    ? PaymentDevice::query()->find((int) $data['payment_device_id'])
+                    ? PaymentDevice::query()->find(FormData::integer($data, 'payment_device_id'))
                     : null;
                 $user = Auth::user();
 
-                $orderIds = array_map(intval(...), $data['orders'] ?? []);
+                $orderIds = FormData::integers($data, 'orders');
 
                 $orders = Order::query()
                     ->whereKey($orderIds)
@@ -177,8 +178,8 @@ class LocationsTable
                         $amount,
                         $allocations,
                         $device,
-                        filled($data['reference'] ?? null) ? (string) $data['reference'] : null,
-                        filled($data['note'] ?? null) ? (string) $data['note'] : null,
+                        FormData::text($data, 'reference'),
+                        FormData::text($data, 'note'),
                         $user instanceof User ? $user : null,
                     );
                 } catch (PaymentRefused $exception) {
@@ -229,8 +230,7 @@ class LocationsTable
             ->where('location_id', $location->getKey())
             ->live()
             ->unsettled()
-            ->withSum(['paymentAllocations as amount_paid' => fn ($allocations) => $allocations
-                ->whereHas('payment', fn ($payment) => $payment->live())], 'amount')
+            ->withSum('livePaymentAllocations as amount_paid', 'amount')
             ->oldest('id')
             ->get());
     }
@@ -244,7 +244,7 @@ class LocationsTable
     {
         return self::outstandingOrders($location)
             ->mapWithKeys(fn (Order $order): array => [
-                $order->getKey() => (string) __('panel.orders.settle_order_option', [
+                $order->id => (string) __('panel.orders.settle_order_option', [
                     'number' => $order->reference(),
                     'amount' => $currency->format($order->amountOutstanding()),
                 ]),

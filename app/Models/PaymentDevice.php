@@ -58,7 +58,7 @@ class PaymentDevice extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeActive(Builder $query): void
     {
@@ -69,7 +69,7 @@ class PaymentDevice extends Model
      * The devices a payment made by this method may be recorded against.
      * Cash names no device kind, so it matches nothing here.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeForMethod(Builder $query, PaymentMethod $method): void
     {

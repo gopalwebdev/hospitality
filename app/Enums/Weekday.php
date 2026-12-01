@@ -84,14 +84,12 @@ enum Weekday: string
      */
     public static function options(): array
     {
-        return array_reduce(
-            self::cases(),
-            static function (array $options, self $weekday): array {
-                $options[$weekday->value] = $weekday->label();
+        $options = [];
 
-                return $options;
-            },
-            [],
-        );
+        foreach (self::cases() as $weekday) {
+            $options[$weekday->value] = $weekday->label();
+        }
+
+        return $options;
     }
 }

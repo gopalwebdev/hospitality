@@ -10,6 +10,7 @@ use App\Enums\Weekday;
 use Carbon\CarbonImmutable;
 use Database\Factories\TenantFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\RouteKey;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -40,15 +41,11 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $updated_at
  */
 #[Fillable(['slug', 'name', 'type', 'address', 'pincode', 'email', 'phone_country_code', 'phone', 'secondary_phone_country_code', 'secondary_phone', 'is_active', 'max_owners', 'max_staff'])]
+#[RouteKey('slug')]
 class Tenant extends Model
 {
     /** @use HasFactory<TenantFactory> */
     use HasFactory;
-
-    public function getRouteKeyName(): string
-    {
-        return 'slug';
-    }
 
     /**
      * @return BelongsToMany<User, $this>
@@ -107,7 +104,7 @@ class Tenant extends Model
     }
 
     /**
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeActive(Builder $query): void
     {
@@ -198,10 +195,7 @@ class Tenant extends Model
             $this->setRelation('openingHours', TenantOpeningHour::query()->where('tenant_id', $this->getKey())->get());
         }
 
-        /** @var Collection<int, TenantOpeningHour> $hours */
-        $hours = $this->getRelation('openingHours');
-
-        return $hours->keyBy(fn (TenantOpeningHour $day): string => $day->weekday->value);
+        return $this->openingHours->keyBy(fn (TenantOpeningHour $day): string => $day->weekday->value);
     }
 
     /**

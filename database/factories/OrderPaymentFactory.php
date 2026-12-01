@@ -25,9 +25,9 @@ class OrderPaymentFactory extends Factory
     {
         return [
             'payment_id' => Payment::factory(),
-            'tenant_id' => fn (array $attributes): int => (int) Payment::query()
+            'tenant_id' => fn (array $attributes): int => Payment::query()
                 ->whereKey($attributes['payment_id'])
-                ->value('tenant_id'),
+                ->firstOrFail(['tenant_id'])->tenant_id,
             'order_id' => Order::factory(),
             'amount' => fake()->numberBetween(1000, 50000),
         ];

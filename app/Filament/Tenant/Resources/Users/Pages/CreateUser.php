@@ -3,6 +3,7 @@
 namespace App\Filament\Tenant\Resources\Users\Pages;
 
 use App\Actions\Tenants\AddUserToTenant;
+use App\Filament\Schemas\FormData;
 use App\Filament\Tenant\Resources\Users\UserResource;
 use App\Models\Tenant;
 use Filament\Facades\Filament;
@@ -28,9 +29,9 @@ class CreateUser extends CreateRecord
 
         return app(AddUserToTenant::class)(
             $tenant,
-            (string) $data['name'],
-            (string) $data['email'],
-            array_values((array) ($data['roles'] ?? [])),
+            FormData::text($data, 'name') ?? '',
+            FormData::text($data, 'email') ?? '',
+            FormData::strings($data, 'roles'),
         );
     }
 }

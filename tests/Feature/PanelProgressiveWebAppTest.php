@@ -75,7 +75,8 @@ it('serves a worker that caches nothing and may control all of /dashboard', func
     // worse than none.
     expect((string) $response->headers->get('Content-Type'))->toContain('javascript')
         ->and((string) $response->headers->get('Cache-Control'))->toContain('no-cache')
-        ->and($response->getContent())->not->toContain('fetch')->not->toContain('caches');
+        ->and($response->getContent())->not->toContain('fetch')
+        ->and($response->getContent())->not->toContain('caches');
 })->with([
     'product team' => 'http://hospitality.test/dashboard/service-worker.js',
     'tenant' => 'http://t1.hospitality.test/dashboard/service-worker.js',

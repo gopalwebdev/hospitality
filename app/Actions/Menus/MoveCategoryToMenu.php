@@ -46,7 +46,7 @@ class MoveCategoryToMenu
         );
 
         throw_if(
-            self::nameIsTakenOn($category, $target->getKey()),
+            self::nameIsTakenOn($category, $target->id),
             LogicException::class,
             'That menu already has a category with this name.',
         );

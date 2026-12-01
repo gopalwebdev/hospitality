@@ -26,6 +26,11 @@ The hook URL is an *environment* secret, `LARAVEL_CLOUD_STAGING_DEPLOY_HOOK`, on
 
 The request is `curl -X POST "$DEPLOY_HOOK?commit_hash=$GITHUB_SHA"`. The `commit_hash` pins the deploy to the commit CI just proved green rather than the branch tip at pull time; the commit must belong to the environment's configured branch. No `--location`: the URL is a credential and must not be re-sent to a redirect target. No checkout step — the job needs the SHA and nothing from the tree.
 
+## Rector and PHPStan carry their caches between runs
+`code-style` restores `storage/framework/cache/rector` and `static-analysis` restores `storage/framework/cache/phpstan` with `actions/cache`. Those directories are set in `rector.php` (`withCache`) and `phpstan.neon` (`tmpDir`) precisely so CI can cache them; storage/framework/cache is gitignored. Keys end in `github.sha`, so every run saves a fresh cache and the next restores the newest via `restore-keys`. The Rector key also hashes `composer.lock` and `rector.php`, because Rector's cache does not notice a config change by itself. PHPStan's result cache invalidates itself, so its last `restore-keys` falls back to any recent cache. Move either directory and both the config and this workflow must change together.
+
+`static-analysis` runs `composer types:check -- --error-format=github`, which puts each error on the offending line of the pull request. Rector has no GitHub format; its dry-run diff is in the job log.
+
 ## Only the newest commit on a ref is ever checked, main included
 Workflow-level `concurrency: {group: ci-${{ github.ref }}, cancel-in-progress: true}`. Pushing again to a branch cancels the run already in flight.
 
@@ -43,6 +48,7 @@ The counts reach it through job outputs: `frontend` and `tests` each tee their s
 - The tee'd command runs under `set -o pipefail`, or a failing suite would be masked by `tee` succeeding.
 - The collect step is `always()` so a *failing* suite still reports its counts rather than leaving a blank cell.
 - Output is stripped of ANSI escapes first, or they land in the markdown table verbatim.
+- The suite runs `php artisan test --parallel`, which prints the same `Tests:` / `Duration:` lines plus `Parallel: N processes` (also collected). Each process gets its own Postgres database, created on the service by its `root` user, and its own log directory (`testLogDirectory()` in tests/Pest.php) — a shared one is what made `--parallel` fail before.
 - The greps target Pest's `Tests:    3 passed (11 assertions)` / `Duration: 0.51s` and Vitest's `Test Files  9 passed (9)` / `Tests  64 passed (64)`. **Verify against real output before changing them.** Running Pest inside an AI coding agent is misleading: Claude Code's environment variables switch Pest 5 to a single-line JSON reporter, which CI never sees. Reproduce CI's output with a cleared environment (`env -i PATH=... HOME=...`).
 
 Action SHAs in this directory are Dependabot's job (weekly, grouped). Do not bump them by hand, with one exception noted below.

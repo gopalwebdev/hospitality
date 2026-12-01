@@ -49,7 +49,7 @@ class TaxCode extends Model
     /**
      * The catalogue, plus the rows this tenant has added for itself.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeAvailableTo(Builder $query, Tenant $tenant): void
     {

@@ -41,7 +41,7 @@ class PlatformPanelProvider extends PanelProvider
             ->default()
             ->id(FilamentPanel::Platform->value)
             ->path(FilamentPanel::Platform->path())
-            ->domain(config('app.domain'))
+            ->domain(config()->string('app.domain'))
             ->login(Login::class)
             ->brandName(FilamentPanel::Platform->brandName())
             ->brandLogo(fn (): View => view('filament.brand', ['panel' => FilamentPanel::Platform]))
@@ -88,6 +88,12 @@ class PlatformPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): View => view('filament.number-inputs'),
+            )
+            // A request that fails on the server shows a notification rather
+            // than the raw error page in a modal.
+            ->renderHook(
+                PanelsRenderHook::BODY_END,
+                fn (): View => view('filament.request-failure'),
             )
             // The language this panel is worked in. Menu names come out of
             // translated columns, so this has to be a server round trip.

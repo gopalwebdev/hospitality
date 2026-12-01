@@ -40,7 +40,7 @@ enum FilamentPanel: string
     {
         return match ($this) {
             self::Platform => 'Hospitality Platform',
-            self::Tenant => (string) config('app.name'),
+            self::Tenant => config()->string('app.name'),
         };
     }
 

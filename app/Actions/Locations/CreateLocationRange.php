@@ -47,7 +47,11 @@ final readonly class CreateLocationRange
                 ->where('tenant_id', $tenant->getKey())
                 ->whereIn(Location::fallbackLocalePath(), array_values($wanted))
                 ->get(['name'])
-                ->map(fn (Location $location): ?string => $location->getTranslations('name')[Locale::default()->value] ?? null)
+                ->map(function (Location $location): ?string {
+                    $name = $location->getTranslations('name')[Locale::default()->value] ?? null;
+
+                    return is_string($name) ? $name : null;
+                })
                 ->filter()
                 ->all();
 

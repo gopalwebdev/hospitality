@@ -73,7 +73,7 @@ class AppServiceProvider extends ServiceProvider
     protected function configureMailTransports(): void
     {
         Mail::extend('brevo', fn (): TransportInterface => (new BrevoTransportFactory)->create(
-            new Dsn('brevo+api', 'default', (string) config('services.brevo.key')),
+            new Dsn('brevo+api', 'default', config()->string('services.brevo.key')),
         ));
     }
 

@@ -3,10 +3,10 @@
 namespace App\Filament\Platform\Resources\Users\Pages;
 
 use App\Actions\OneTimePasswords\SendOneTimePassword;
-use App\Actions\OneTimePasswords\ThrottleOneTimePasswordRequests;
 use App\Actions\OneTimePasswords\VerifyOneTimePassword;
 use App\Actions\Users\CreateUserAccount;
 use App\Filament\Platform\Resources\Users\UserResource;
+use App\Filament\Schemas\FormData;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -108,18 +108,6 @@ class CreateUser extends CreateRecord
 
         $confirmer = $this->confirmer();
 
-        $outcome = app(ThrottleOneTimePasswordRequests::class)($confirmer->email);
-
-        if (! $outcome->mayIssueCode()) {
-            Notification::make()
-                ->title('Hold on')
-                ->body($outcome->message())
-                ->warning()
-                ->send();
-
-            return;
-        }
-
         app(SendOneTimePassword::class)($confirmer);
 
         $this->hasRequestedCode = true;
@@ -172,7 +160,7 @@ class CreateUser extends CreateRecord
      */
     public function form(Schema $schema): Schema
     {
-        $configured = static::getResource()::form($schema);
+        $configured = UserResource::form($schema);
 
         return $configured->components([
             ...$configured->getComponents(withHidden: true),
@@ -189,7 +177,7 @@ class CreateUser extends CreateRecord
         return sprintf(
             'We emailed a code to %s. It expires in %d minutes.',
             $this->confirmer()->email,
-            (int) config('otp.ttl'),
+            config()->integer('otp.ttl'),
         );
     }
 
@@ -203,7 +191,7 @@ class CreateUser extends CreateRecord
     {
         $result = app(VerifyOneTimePassword::class)(
             $this->confirmer(),
-            (string) ($this->data['confirmation_code'] ?? ''),
+            $this->enteredCode(),
         );
 
         if ($result->isVerified()) {
@@ -221,11 +209,11 @@ class CreateUser extends CreateRecord
     protected function handleRecordCreation(array $data): Model
     {
         return app(CreateUserAccount::class)(
-            name: (string) $data['name'],
-            email: (string) $data['email'],
-            tenantId: filled($data['tenant_id'] ?? null) ? (int) $data['tenant_id'] : null,
+            name: FormData::text($data, 'name') ?? '',
+            email: FormData::text($data, 'email') ?? '',
+            tenantId: FormData::integer($data, 'tenant_id') ?: null,
             isAdmin: (bool) ($data['is_admin'] ?? false),
-            roleNames: array_values((array) ($data['roles'] ?? [])),
+            roleNames: FormData::strings($data, 'roles'),
         );
     }
 
@@ -305,7 +293,7 @@ class CreateUser extends CreateRecord
 
     protected function getConfirmationCodeFormComponent(): TextInput
     {
-        $length = (int) config('otp.length');
+        $length = config()->integer('otp.length');
 
         return TextInput::make('confirmation_code')
             ->label(sprintf('%d-digit code', $length))
@@ -356,7 +344,17 @@ class CreateUser extends CreateRecord
      */
     protected function hasCompleteCode(): bool
     {
-        return mb_strlen((string) ($this->data['confirmation_code'] ?? '')) === (int) config('otp.length');
+        return mb_strlen($this->enteredCode()) === config()->integer('otp.length');
+    }
+
+    /**
+     * The confirmation code as typed so far.
+     */
+    private function enteredCode(): string
+    {
+        $code = $this->data['confirmation_code'] ?? null;
+
+        return is_string($code) ? $code : '';
     }
 
     /**

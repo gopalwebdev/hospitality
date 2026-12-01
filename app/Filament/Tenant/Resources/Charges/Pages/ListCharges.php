@@ -2,6 +2,7 @@
 
 namespace App\Filament\Tenant\Resources\Charges\Pages;
 
+use App\Filament\Schemas\FormData;
 use App\Filament\Tenant\Resources\Charges\ChargeResource;
 use App\Filament\Tenant\Resources\Charges\Schemas\ChargeForm;
 use Filament\Actions\CreateAction;
@@ -22,7 +23,7 @@ class ListCharges extends ListRecords
             CreateAction::make()
                 ->label(__('panel.charges.create'))
                 ->icon(Heroicon::OutlinedPlus)
-                ->mutateDataUsing(fn (array $data): array => ChargeForm::storeValue($data)),
+                ->mutateDataUsing(fn (array $data): array => ChargeForm::storeValue(FormData::fields($data))),
         ];
     }
 }

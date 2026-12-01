@@ -348,7 +348,7 @@ class OrderSeeder extends Seeder
         $item = $this->itemNamed($tenant, $itemName);
 
         $applyStockChanges(
-            [StockChange::add(MenuItem::class, $item->getKey(), $quantity)],
+            [StockChange::add(MenuItem::class, $item->id, $quantity)],
             StockMovementReason::Restock,
             user: $staff,
             note: $note,
@@ -437,10 +437,10 @@ class OrderSeeder extends Seeder
         return [
             'key' => $key,
             'type' => $thing instanceof MenuCombo ? PriceBasket::COMBO : PriceBasket::ITEM,
-            'id' => $thing->getKey(),
+            'id' => $thing->id,
             'quantity' => $quantity,
             'choices' => array_map(
-                static fn (array $choice): array => ['optionId' => $choice[0]->getKey(), 'quantity' => $choice[1]],
+                static fn (array $choice): array => ['optionId' => $choice[0]->id, 'quantity' => $choice[1]],
                 $choices,
             ),
         ];

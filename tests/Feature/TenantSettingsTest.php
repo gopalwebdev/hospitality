@@ -80,7 +80,7 @@ it('saves changes against the tenant in the panel', function (): void {
         ->call('save')
         ->assertHasNoFormErrors();
 
-    $settings = $tenant->refresh()->settings;
+    $settings = settingsOf($tenant->refresh());
 
     expect($settings->contact_email)->toBe('new@example.com')
         ->and($settings->contact_phone)->toBe('+44 20 7946 0000')
@@ -100,7 +100,7 @@ it('leaves other tenants settings alone when saving', function (): void {
         ->fillForm(['contact_email' => 'ours@example.com'])
         ->call('save');
 
-    expect($other->refresh()->settings->contact_email)->toBe('theirs@example.com');
+    expect(settingsOf($other->refresh())->contact_email)->toBe('theirs@example.com');
 });
 
 it('always prices in rupees, with no currency to choose', function (): void {
@@ -168,9 +168,9 @@ it('starts a tenant on the default GST slab, tax added at the bill', function ()
     // The default in $attributes and TenantSetting::DEFAULT_TAX_RATE_BASIS_POINTS have to agree; a
     // property initialiser cannot call the static method, so this is what
     // keeps the two in step.
-    expect($tenant->settings->taxRate())->toBe(TenantSetting::DEFAULT_TAX_RATE_BASIS_POINTS)
+    expect(settingsOf($tenant)->taxRate())->toBe(TenantSetting::DEFAULT_TAX_RATE_BASIS_POINTS)
         ->and($tenant->taxRate())->toBe(TenantSetting::DEFAULT_TAX_RATE_BASIS_POINTS)
-        ->and($tenant->settings->prices_include_tax)->toBeFalse();
+        ->and(settingsOf($tenant)->prices_include_tax)->toBeFalse();
 });
 
 it('keeps no charges among the settings', function (): void {
@@ -203,7 +203,7 @@ it('saves GST as the two halves it is levied in, and whether prices already incl
         ->call('save')
         ->assertHasNoFormErrors();
 
-    $settings = $tenant->refresh()->settings;
+    $settings = settingsOf($tenant->refresh());
 
     expect($settings->gstin)->toBe('29ABCDE1234F1Z5')
         ->and($settings->cgst_rate)->toBe(900)
@@ -239,12 +239,12 @@ it('accepts a GST rate no fixed list of slabs would have held', function (): voi
         ->call('save')
         ->assertHasNoFormErrors();
 
-    expect($tenant->refresh()->settings->taxRate())->toBe(1250);
+    expect(settingsOf($tenant->refresh())->taxRate())->toBe(1250);
 });
 
 it('round-trips the GST halves through the form without drift', function (): void {
     $tenant = Tenant::factory()->create();
-    $tenant->settings->update(['cgst_rate' => 625, 'sgst_rate' => 625]);
+    settingsOf($tenant)->update(['cgst_rate' => 625, 'sgst_rate' => 625]);
 
     enterTenantPanel($tenant, Role::Owner);
 
@@ -253,7 +253,7 @@ it('round-trips the GST halves through the form without drift', function (): voi
         ->call('save')
         ->assertHasNoFormErrors();
 
-    expect($tenant->refresh()->settings->taxRate())->toBe(1250);
+    expect(settingsOf($tenant->refresh())->taxRate())->toBe(1250);
 });
 
 /*
@@ -301,12 +301,12 @@ it('keeps a row per day of the week, and forgets the hours of a day it is closed
     $week = $tenant->refresh()->resolvedOpeningHours();
 
     expect($week)->toHaveCount(7)
-        ->and($week->get(Weekday::Tuesday->value)->opensAt())->toBe('09:30')
-        ->and($week->get(Weekday::Tuesday->value)->closesAt())->toBe('23:00')
+        ->and($week->get(Weekday::Tuesday->value)?->opensAt())->toBe('09:30')
+        ->and($week->get(Weekday::Tuesday->value)?->closesAt())->toBe('23:00')
         // A holiday keeps no hours: there are none to keep.
-        ->and($week->get(Weekday::Monday->value)->is_closed)->toBeTrue()
-        ->and($week->get(Weekday::Monday->value)->opens_at)->toBeNull()
-        ->and($week->get(Weekday::Monday->value)->closes_at)->toBeNull();
+        ->and($week->get(Weekday::Monday->value)?->is_closed)->toBeTrue()
+        ->and($week->get(Weekday::Monday->value)?->opens_at)->toBeNull()
+        ->and($week->get(Weekday::Monday->value)?->closes_at)->toBeNull();
 });
 
 it('edits the week it already keeps rather than adding a second one', function (): void {

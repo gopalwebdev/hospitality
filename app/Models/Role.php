@@ -68,7 +68,7 @@ class Role extends SpatieRole
     /**
      * Roles a tenant panel may hand out: none carrying a product team permission.
      *
-     * @param  Builder<$this>  $query
+     * @param  Builder<static>  $query
      */
     public function scopeAssignableWithinTenant(Builder $query): void
     {
