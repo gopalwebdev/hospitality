@@ -213,10 +213,16 @@ jobs:
       - name: Build assets
         run: npm run build
 
+      # In parallel, one process per vCPU. Laravel gives each process its own
+      # database (hospitality_testing_test_1, _2, ...), created and migrated
+      # on the Postgres service above, whose `root` user may create them.
+      # Each process also writes its test logs to a directory of its own
+      # (testLogDirectory() in tests/Pest.php), so they never clear each
+      # other's.
       - name: Run tests
         run: |
           set -o pipefail
-          php artisan test 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          php artisan test --parallel 2>&1 | tee "$RUNNER_TEMP/tests.log"
 
       # `always()`, so a failing suite still reports its counts rather than
       # leaving a blank cell in the summary.
@@ -231,9 +237,11 @@ jobs:
 
           tests=$(printf '%s\n' "$plain" | grep -oE '^[[:space:]]*Tests:[[:space:]]+.*' | tail -1 | sed -E 's/^[[:space:]]*Tests:[[:space:]]+//')
           duration=$(printf '%s\n' "$plain" | grep -oE '^[[:space:]]*Duration:[[:space:]]+.*' | tail -1 | sed -E 's/^[[:space:]]*Duration:[[:space:]]+//')
+          processes=$(printf '%s\n' "$plain" | grep -oE '^[[:space:]]*Parallel:[[:space:]]+.*' | tail -1 | sed -E 's/^[[:space:]]*Parallel:[[:space:]]+//')
 
           summary="$tests"
           [ -n "$duration" ] && summary="${summary:+$summary, }${duration}"
+          [ -n "$processes" ] && summary="${summary:+$summary, }${processes}"
 
           echo "totals=${summary}" >> "$GITHUB_OUTPUT"
 

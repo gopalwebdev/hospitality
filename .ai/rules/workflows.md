@@ -48,6 +48,7 @@ The counts reach it through job outputs: `frontend` and `tests` each tee their s
 - The tee'd command runs under `set -o pipefail`, or a failing suite would be masked by `tee` succeeding.
 - The collect step is `always()` so a *failing* suite still reports its counts rather than leaving a blank cell.
 - Output is stripped of ANSI escapes first, or they land in the markdown table verbatim.
+- The suite runs `php artisan test --parallel`, which prints the same `Tests:` / `Duration:` lines plus `Parallel: N processes` (also collected). Each process gets its own Postgres database, created on the service by its `root` user, and its own log directory (`testLogDirectory()` in tests/Pest.php) — a shared one is what made `--parallel` fail before.
 - The greps target Pest's `Tests:    3 passed (11 assertions)` / `Duration: 0.51s` and Vitest's `Test Files  9 passed (9)` / `Tests  64 passed (64)`. **Verify against real output before changing them.** Running Pest inside an AI coding agent is misleading: Claude Code's environment variables switch Pest 5 to a single-line JSON reporter, which CI never sees. Reproduce CI's output with a cleared environment (`env -i PATH=... HOME=...`).
 
 Action SHAs in this directory are Dependabot's job (weekly, grouped). Do not bump them by hand, with one exception noted below.
