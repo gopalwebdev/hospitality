@@ -19,12 +19,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# The runner image is pinned rather than left on `ubuntu-latest`, which is
-# migrating to Ubuntu 26 between 19 October and 19 November 2026 and so hands
-# out either image while that runs. Two reasons to stay on 24.04 for now: a
-# green run should mean the same thing every time, and the pinned
-# shivammathur/setup-php is 2.37.2, which predates the Ubuntu 26.04 support
-# added in 2.40.0. Moving to `ubuntu-26.04` means bumping that action first.
+# The runner image is pinned rather than left on `ubuntu-latest`, which was
+# migrating to Ubuntu 26 between 19 October and 19 November 2026 and so handed
+# out either image while that ran: a green run should mean the same thing
+# every time. setup-php (2.40.0) already supports 26.04, so moving is only
+# the `runs-on` lines. See .ai/rules/workflows.md.
 jobs:
   # Stage one: every static check, side by side. fail-fast: the first leg to
   # finish red cancels the others, and nothing in stage two starts. Within a

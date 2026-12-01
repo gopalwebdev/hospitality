@@ -17,7 +17,11 @@ const setCookie = (name: string, value: string, days = 365): void => {
     }
 
     const maxAge = days * 24 * 60 * 60;
-    document.cookie = `${name}=${value};path=/;max-age=${maxAge};SameSite=Lax`;
+    // Secure wherever the page is: a cookie written over HTTPS should never
+    // travel back over plain HTTP. Not HttpOnly, and cannot be — script is
+    // what writes it. It holds `light` or `dark` and nothing else.
+    const secure = window.location.protocol === 'https:' ? ';Secure' : '';
+    document.cookie = `${name}=${value};path=/;max-age=${maxAge};SameSite=Lax${secure}`;
 };
 
 const isAppearance = (value: unknown): value is Appearance =>

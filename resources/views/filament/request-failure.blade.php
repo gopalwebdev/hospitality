@@ -7,7 +7,7 @@
     rendered by a Livewire request, and with the server failing that request
     fails too, which would raise another toast, and another.
 --}}
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
     (() => {
         const showFailureToast = () => {
             document.getElementById('request-failure-toast')?.remove();

@@ -7,7 +7,7 @@
     unencrypted `appearance` cookie — there is no brand colour and no per
     tenant default. See App\Enums\Appearance.
 --}}
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
     (function () {
         const appearance = @json($theme['appearance']);
 

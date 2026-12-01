@@ -83,7 +83,7 @@
     </div>
 
     @script
-        <script>
+        <script nonce="{{ Vite::cspNonce() }}">
             // Filament's drag and drop is SortableJS, reachable as `sortable` on
             // the list element once the table is in reorder mode. It lets a row be
             // dropped anywhere; ApplyMenuArrangement would put it back among its

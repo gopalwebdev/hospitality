@@ -6,19 +6,36 @@ import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import laravel from 'laravel-vite-plugin';
 import { bunny } from 'laravel-vite-plugin/fonts';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 /**
- * Every file under a build directory, walked from the top down.
+ * Every regular file under a build directory, walked from the top down.
+ *
+ * Only ever reads what Vite itself just wrote: symbolic links are skipped
+ * rather than followed, and a path that would resolve outside the build
+ * directory is refused, so nothing outside it can be read or rewritten.
  */
-function builtFiles(directory: string): string[] {
+function builtFiles(root: string, directory: string = root): string[] {
     return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
-        const path = join(directory, entry.name);
+        const path = resolve(directory, entry.name);
+        const fromRoot = relative(root, path);
 
-        return entry.isDirectory() ? builtFiles(path) : [path];
+        if (fromRoot.startsWith('..') || resolve(root, fromRoot) !== path) {
+            return [];
+        }
+
+        if (entry.isSymbolicLink()) {
+            return [];
+        }
+
+        return entry.isDirectory()
+            ? builtFiles(root, path)
+            : entry.isFile()
+              ? [path]
+              : [];
     });
 }
 
@@ -40,7 +57,7 @@ function precompress(): Plugin {
                 return;
             }
 
-            for (const file of builtFiles(options.dir)) {
+            for (const file of builtFiles(resolve(options.dir))) {
                 if (!/\.(?:css|html|js|json|mjs|svg|txt)$/.test(file)) {
                     continue;
                 }

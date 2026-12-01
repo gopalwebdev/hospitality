@@ -20,7 +20,7 @@
     }
 </style>
 
-<script>
+<script nonce="{{ Vite::cspNonce() }}">
     (() => {
         const isNumber = (target) => target instanceof HTMLInputElement && target.type === 'number';
 

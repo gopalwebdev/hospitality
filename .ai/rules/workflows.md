@@ -58,14 +58,11 @@ How it gets there — `.github/scripts/ci-summary.php` does all of it, and stays
 
 Action SHAs in this directory are Dependabot's job (weekly, grouped). Do not bump them by hand, with one exception noted below.
 
-## The runner image is pinned, and unpinning it is coupled to setup-php
-Every job is `runs-on: ubuntu-24.04`, never `ubuntu-latest`. Two reasons, and the second is the binding one:
+## The runner image is pinned to ubuntu-24.04
+Every job is `runs-on: ubuntu-24.04`, never `ubuntu-latest`: `ubuntu-latest` was migrating to Ubuntu 26 between **19 October and 19 November 2026**, handing out either image while the rollout ran, and a green run should mean the same thing on every commit — more so now that a green run deploys.
 
-- `ubuntu-latest` is migrating to Ubuntu 26 between **19 October and 19 November 2026**, handing out either image while the rollout runs. A green run should mean the same thing on every commit, and that matters more now that a green run deploys.
-- The pinned `shivammathur/setup-php` is **2.37.2** (June 2026). Ubuntu 26.04 support arrived in **2.40.0** (8 October 2026). On 26.04 the pinned action is untested at best.
+`shivammathur/setup-php` is pinned to **2.40.0** (`eb7c497`, the commit its annotated tag points at). It was bumped by hand from 2.37.2 for a security finding — *sensitive information inserted in the log files*; 2.40.0 carries "guarded shell tracing" (`2509241`) — and 2.40.0 is also the release that added Ubuntu 26.04 support. Moving to `ubuntu-26.04` is therefore now only the `runs-on` lines.
 
-So moving to `ubuntu-26.04` is **two changes in one**: bump `shivammathur/setup-php` in `.github/actions/setup/action.yml` to 2.40.0 or later *first*, then change the five `runs-on` lines. Doing the second without the first breaks every job at the PHP setup step.
-
-This is the one case where bumping an action SHA by hand is right rather than waiting for Dependabot, because the bump is a prerequisite for the image move rather than routine maintenance.
+Bumping an action SHA by hand is right only for a security fix or a prerequisite like that; routine bumps are Dependabot's. Resolve an annotated tag to its commit (`git ls-remote` shows it as `<tag>^{}`) — pinning the tag object's own SHA does not resolve.
 
 Ubuntu 26.04 ships PHP 8.5 and Node 24 as its system versions, which happen to match this project's pins — but nothing here relies on the system versions. `setup-php`, `setup-node` reading `.nvmrc`, and the `postgres:18` service container all override them, so the image move should be a non-event once the action is current.

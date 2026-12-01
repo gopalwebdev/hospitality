@@ -21,10 +21,17 @@ return Application::configure(basePath: dirname(__DIR__))
         // TLS, so the forwarded headers must be trusted for correct HTTPS URLs.
         $middleware->trustProxies(at: '*');
 
-        // Both are read by JavaScript as well as by PHP — the theme toggle and
-        // the language toggle each need to know what is currently set before
-        // the server can tell them — so neither may be encrypted.
+        // Plain values a visitor may set to anything, validated where they are
+        // read (SetLocale, HandleAppearance). `appearance` is written by the
+        // theme toggle in the browser, so it cannot be encrypted.
         $middleware->encryptCookies(except: ['appearance', 'locale']);
+
+        // CSRF by origin alone: a write is accepted only when the browser says
+        // it came from this same origin (Sec-Fetch-Site: same-origin), which
+        // every current browser sends. No token round trip, so no XSRF-TOKEN
+        // cookie readable by script either. Inertia, Livewire and every form
+        // here post to the host they were served from.
+        $middleware->preventRequestForgery(originOnly: true);
 
         // Global, not on the `web` group: a Filament panel does not run that
         // group, and these have to hold on every surface. See the middleware
