@@ -45,18 +45,17 @@ runs:
           echo "SESSION_DRIVER=array"
         } >> "$GITHUB_ENV"
 
-    - name: Resolve the Composer cache directory
-      id: composer-cache
-      shell: bash
-      run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
-
-    - name: Cache Composer downloads
+    # vendor/ itself, not Composer's download cache: on a hit there is nothing
+    # left to download or unpack, and `composer install` below only checks the
+    # tree against the lockfile and runs the package scripts. A partial match
+    # (older lockfile) still saves most of the unpacking.
+    - name: Cache vendor
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: ${{ steps.composer-cache.outputs.dir }}
-        key: composer-${{ runner.os }}-php-${{ inputs.php-version }}-${{ hashFiles('composer.lock') }}
+        path: vendor
+        key: vendor-${{ runner.os }}-php-${{ inputs.php-version }}-${{ hashFiles('composer.lock') }}
         restore-keys: |
-          composer-${{ runner.os }}-php-${{ inputs.php-version }}-
+          vendor-${{ runner.os }}-php-${{ inputs.php-version }}-
 
     - name: Install PHP dependencies
       shell: bash
@@ -73,12 +72,22 @@ runs:
       uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
       with:
         node-version-file: '.nvmrc'
-        cache: npm
+
+    # node_modules/ itself, keyed on the exact lockfile and Node version, so a
+    # hit skips `npm ci` altogether. Same OS and Node on every runner, so the
+    # platform-specific oxlint/rolldown binaries in it are the right ones.
+    - name: Cache node_modules
+      id: node-modules
+      if: inputs.node == 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: node_modules
+        key: node-modules-${{ runner.os }}-${{ hashFiles('.nvmrc', 'package-lock.json') }}
 
     # `npm ci` rather than `npm install`: it installs from the lockfile and
     # reliably materialises the platform-specific oxlint/rolldown binaries.
     - name: Install Node dependencies
-      if: inputs.node == 'true'
+      if: inputs.node == 'true' && steps.node-modules.outputs.cache-hit != 'true'
       shell: bash
       run: npm ci
 

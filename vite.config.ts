@@ -145,6 +145,22 @@ export default defineConfig({
         environment: 'happy-dom',
         setupFiles: ['resources/js/tests/setup.ts'],
         restoreMocks: true,
+        // On GitHub Actions: annotate failures in place and write a JUnit
+        // report for the CI summary, but no "Vitest Test Report" of its own —
+        // the run has one summary, written by the `report` job, and it lists
+        // failures only when there are some (.ai/rules/workflows.md).
+        reporters: process.env.GITHUB_ACTIONS
+            ? [
+                  'default',
+                  ['github-actions', { jobSummary: { enabled: false } }],
+                  [
+                      'junit',
+                      {
+                          outputFile: `${process.env.RUNNER_TEMP ?? '.'}/frontend-junit.xml`,
+                      },
+                  ],
+              ]
+            : ['default'],
     },
     lint: {
         ignorePatterns: [
