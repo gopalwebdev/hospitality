@@ -82,13 +82,13 @@ class TileController extends Controller
     }
 
     /**
-     * Send a file from the private disk, or 404 when it has gone.
+     * Send a file from the uploads disk (config filesystems.uploads), or 404 when it has gone.
      */
     private function stream(?string $path, bool $inline = false): StreamedResponse
     {
         abort_if(blank($path), 404);
 
-        $disk = Storage::disk('local');
+        $disk = Storage::disk(config()->string('filesystems.uploads'));
 
         abort_unless($disk->exists($path), 404);
 

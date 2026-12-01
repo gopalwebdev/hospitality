@@ -58,7 +58,7 @@ class TilesRelationManager extends RelationManager
             ->columns([
                 ImageColumn::make('image_path')
                     ->label(__('panel.tiles.picture_column'))
-                    ->disk('local')
+                    ->disk(config()->string('filesystems.uploads'))
                     ->visibility('private')
                     ->imageHeight(40)
                     ->defaultImageUrl(null)

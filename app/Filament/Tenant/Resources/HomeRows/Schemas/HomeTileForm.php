@@ -51,7 +51,7 @@ class HomeTileForm
                             // route that checks the tenant in the domain,
                             // so one tenant's uploads are never reachable
                             // from another's subdomain.
-                            ->disk('local')
+                            ->disk(config()->string('filesystems.uploads'))
                             ->directory(fn (): string => self::uploadDirectory())
                             ->visibility('private')
                             ->preventFilePathTampering()
@@ -100,7 +100,7 @@ class HomeTileForm
 
                         FileUpload::make('document_path')
                             ->label(__('panel.tiles.document'))
-                            ->disk('local')
+                            ->disk(config()->string('filesystems.uploads'))
                             ->directory(fn (): string => self::uploadDirectory())
                             ->visibility('private')
                             ->preventFilePathTampering()
