@@ -17,6 +17,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Enumerable;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\ParallelTesting;
 use Illuminate\Support\Str;
 use Illuminate\Testing\PendingCommand;
 use Illuminate\Testing\TestResponse;
@@ -41,7 +42,9 @@ pest()->extend(TestCase::class)
     ->in('Feature');
 
 pest()->afterEach(function (): void {
-    File::deleteDirectory(storage_path('logs/testing'));
+    // This process's own directory only: under --parallel the other workers
+    // are mid-test, and their logs are still being read.
+    File::deleteDirectory(testLogDirectory());
 })->in('Feature');
 
 /*
@@ -60,7 +63,7 @@ pest()->afterEach(function (): void {
  */
 function captureIssuedCodes(): Closure
 {
-    $path = storage_path('logs/testing/otp-'.Str::random(8).'.log');
+    $path = testLogDirectory().'/otp-'.Str::random(8).'.log';
 
     // Codes reach people by email; the log copy is opt-in and off by default.
     config()->set('otp.log_codes', true);
@@ -73,6 +76,20 @@ function captureIssuedCodes(): Closure
     Log::forgetChannel('otp');
 
     return issuedCodes(...);
+}
+
+/**
+ * Where this test process writes the logs a test reads back.
+ *
+ * One directory per parallel worker (`ParallelTesting::token()`), so a worker
+ * clearing its own after a test never deletes a log another worker is still
+ * reading. A serial run has no token and uses `serial`.
+ */
+function testLogDirectory(): string
+{
+    $token = ParallelTesting::token();
+
+    return storage_path('logs/testing/'.($token === false ? 'serial' : 'worker-'.$token));
 }
 
 /**
