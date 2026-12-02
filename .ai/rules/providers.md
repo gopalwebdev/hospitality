@@ -12,3 +12,6 @@ paths:
 `configureTimePickers()` and its `TimePicker::configureUsing()` went with the last `TimePicker`. Every time of day in a panel is now `App\Filament\Forms\Components\ClockTimePicker` (`.ai/rules/filament.md`), which needs no set-up here.
 
 A `DatePicker` or `DateTimePicker` added later still needs its own `configureUsing()` here, if it is to be set once. `configureUsing()` is keyed by the exact class.
+
+## Destructive database commands are not prohibited in production
+`configureDefaults()` used to call `DB::prohibitDestructiveCommands(app()->isProduction())`, which refuses `migrate:fresh`, `migrate:reset`, `db:wipe` and the like in production. The project owner had it removed (2026-12-02). Nothing in the application now stops those commands on a production database, so take care running them there. Do not add it back without asking.

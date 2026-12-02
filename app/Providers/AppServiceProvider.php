@@ -260,10 +260,6 @@ class AppServiceProvider extends ServiceProvider
 
         Vite::prefetch(concurrency: 3);
 
-        DB::prohibitDestructiveCommands(
-            app()->isProduction(),
-        );
-
         Password::defaults(fn (): ?Password => app()->isProduction()
             ? Password::min(12)
                 ->mixedCase()
