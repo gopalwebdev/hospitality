@@ -2,16 +2,18 @@
 
 namespace App\Filament\Platform\Resources\Tenants\RelationManagers;
 
+use App\Enums\Role as RoleEnum;
 use App\Filament\Platform\Resources\Users\UserResource;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Support\Icons\Heroicon;
-use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
+use Illuminate\Support\Str;
 
 /**
  * Who staffs this tenant, shown under its own record.
@@ -41,8 +43,7 @@ class UsersRelationManager extends RelationManager
             ->description('Every account on this tenant’s roster.')
             ->columns([
                 // The email sits under the name rather than in a column of its
-                // own, so a row is two short lines instead of a wide one and the
-                // roster reads on a phone without scrolling sideways.
+                // own, so a row is two short lines instead of a wide one.
                 TextColumn::make('name')
                     ->icon(Heroicon::OutlinedUser)
                     ->description(fn (User $record): string => $record->email)
@@ -50,25 +51,32 @@ class UsersRelationManager extends RelationManager
                     ->sortable(),
 
                 TextColumn::make('roles.name')
-                    ->label('Roles')
+                    ->label('Role')
                     ->badge()
-                    ->placeholder('None'),
+                    ->formatStateUsing(fn (string $state): string => Str::headline($state))
+                    ->color(fn (string $state): string => RoleEnum::tryFrom($state)?->color() ?? 'gray')
+                    ->placeholder('No role'),
 
-                // Belonging here and being rostered here are two facts, and
-                // they can disagree: someone who staffs two tenants belongs
-                // to one of them. Saying so beats quietly showing them twice.
-                IconColumn::make('tenant_id')
-                    ->label('Belongs here')
-                    ->visibleFrom('md')
-                    ->boolean()
-                    ->state(fn (User $record): bool => $record->tenant_id === $this->getOwnerRecord()->getKey())
-                    ->tooltip('Off means they staff this tenant but belong to another.'),
+                TextColumn::make('is_active')
+                    ->label('Status')
+                    ->badge()
+                    ->formatStateUsing(fn (bool $state): string => $state ? 'Active' : 'Blocked')
+                    ->color(fn (bool $state): string => $state ? 'success' : 'danger')
+                    ->icon(fn (bool $state): Heroicon => $state ? Heroicon::OutlinedCheckCircle : Heroicon::OutlinedNoSymbol)
+                    ->sortable(),
+
+                // The address is verified by the first code that is used, so
+                // this is when they first signed in — or that they never have.
+                TextColumn::make('email_verified_at')
+                    ->label('First signed in')
+                    ->date()
+                    ->placeholder('Never')
+                    ->sortable(),
 
                 TextColumn::make('created_at')
-                    ->label('Account created')
-                    ->dateTime()
-                    ->sortable()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->label('Added')
+                    ->date()
+                    ->sortable(),
             ])
             ->filters([
                 SelectFilter::make('roles')
@@ -76,6 +84,11 @@ class UsersRelationManager extends RelationManager
                     ->relationship('roles', 'name')
                     ->multiple()
                     ->preload(),
+
+                TernaryFilter::make('is_active')
+                    ->label('Status')
+                    ->trueLabel('Active')
+                    ->falseLabel('Blocked'),
             ])
             ->headerActions([
                 // Accounts are created in the Users resource, which holds the

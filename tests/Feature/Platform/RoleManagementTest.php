@@ -13,7 +13,7 @@ use App\Models\Permission;
 use App\Models\Role;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Filament\Forms\Components\Select;
+use Filament\Forms\Components\CheckboxList;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
@@ -266,12 +266,12 @@ it('sets a built-in role\'s permissions like any other', function (): void {
 |--------------------------------------------------------------------------
 |
 | A flat list of `subject.ability` strings says nothing about what a role
-| does, so the form splits them into PermissionGroup sections, each with its
-| own select-all.
+| does, so the form splits them into a tab per PermissionGroup, each a
+| checklist saying what every permission allows, with its own select-all.
 |
 */
 
-it('offers a permissions select for every category that has permissions', function (PermissionGroup $group): void {
+it('offers a permissions checklist for every category that has permissions', function (PermissionGroup $group): void {
     enterProductTeamPanel();
 
     $expected = Permission::query()->get()
@@ -289,7 +289,7 @@ it('offers a permissions select for every category that has permissions', functi
     // are ordered by name, so compare as sets rather than by position.
     $page->assertFormFieldExists(
         RoleForm::statePathFor($group),
-        function (Select $field) use ($expected): bool {
+        function (CheckboxList $field) use ($expected): bool {
             $offered = array_keys($field->getOptions());
             sort($offered);
 
@@ -301,11 +301,23 @@ it('offers a permissions select for every category that has permissions', functi
     );
 })->with(PermissionGroup::ordered());
 
+it('says what each permission allows beside its checkbox', function (): void {
+    enterProductTeamPanel();
+
+    $permission = Permission::query()->where('name', PermissionEnum::PaymentVoid->value)->sole();
+
+    Livewire::test(CreateRole::class)
+        ->assertFormFieldExists(
+            RoleForm::statePathFor(PermissionGroup::Orders),
+            fn (CheckboxList $field): bool => $field->getDescriptions()[$permission->id] === PermissionEnum::PaymentVoid->description(),
+        );
+});
+
 it('leaves out a category with nothing in it', function (): void {
     enterProductTeamPanel();
 
-    // Nothing is declared under Other until a permission is added from the
-    // panel, so the section has no reason to be rendered.
+    // Code declares nothing under Other, so the tab has no reason to be
+    // rendered.
     expect(Permission::query()->get()->filter(
         fn (Permission $permission): bool => $permission->group() === PermissionGroup::Other,
     ))->toBeEmpty();
@@ -314,7 +326,7 @@ it('leaves out a category with nothing in it', function (): void {
         ->assertFormFieldDoesNotExist(RoleForm::statePathFor(PermissionGroup::Other));
 });
 
-it('files a permission added from the panel under Other, and then offers it', function (): void {
+it('files a permission code does not declare under Other, and still offers it', function (): void {
     $custom = Permission::factory()->create(['name' => 'kitchen.expedite']);
 
     enterProductTeamPanel();
@@ -324,7 +336,7 @@ it('files a permission added from the panel under Other, and then offers it', fu
     Livewire::test(CreateRole::class)
         ->assertFormFieldExists(
             RoleForm::statePathFor(PermissionGroup::Other),
-            fn (Select $field): bool => array_key_exists((string) $custom->id, $field->getOptions()),
+            fn (CheckboxList $field): bool => array_key_exists((string) $custom->id, $field->getOptions()),
         );
 });
 
@@ -594,8 +606,7 @@ it('offers edit but not delete against a built-in role', function (RoleEnum $rol
     // the resource the delete button would render and then land on a 403.
     Livewire::test(ListRoles::class)
         ->assertTableActionVisible('edit', $role)
-        ->assertTableActionHidden('delete', $role)
-        ->assertTableActionVisible('view', $role);
+        ->assertTableActionHidden('delete', $role);
 })->with(RoleEnum::cases());
 
 it('offers edit and delete against a custom role', function (): void {
@@ -608,6 +619,24 @@ it('offers edit and delete against a custom role', function (): void {
         ->assertTableActionVisible('delete', $role);
 });
 
+it('offers no delete on the edit page of a built-in role', function (): void {
+    enterProductTeamPanel();
+
+    Livewire::test(EditRole::class, ['record' => roleNamed(RoleEnum::Guest)->id])
+        ->assertActionHidden('delete');
+});
+
+it('heads the edit page with the role and what it grants', function (): void {
+    enterProductTeamPanel();
+    $role = Role::factory()->create(['name' => 'night-manager']);
+    $role->givePermissionTo(PermissionEnum::MenuView->value);
+
+    $page = componentOf(Livewire::test(EditRole::class, ['record' => $role->id]), EditRole::class);
+
+    expect($page->getHeading())->toBe('night-manager')
+        ->and($page->getSubheading())->toBe('Custom · 1 permission · held by 0 accounts');
+});
+
 it('opens the edit page for a built-in role', function (): void {
     $user = User::factory()->admin()->create();
     $role = roleNamed(RoleEnum::Owner);
@@ -617,14 +646,15 @@ it('opens the edit page for a built-in role', function (): void {
         ->assertOk();
 });
 
-it('still shows a built-in role read only', function (): void {
-    $user = User::factory()->admin()->create();
+it('has no view page, so a role row opens its edit page', function (): void {
     $role = roleNamed(RoleEnum::Owner);
+    enterProductTeamPanel();
 
-    $this->actingAs($user)
-        ->get("http://hospitality.test/dashboard/roles/{$role->id}")
-        ->assertOk()
-        ->assertSee(RoleEnum::Owner->value);
+    expect(RoleResource::hasPage('view'))->toBeFalse();
+
+    Livewire::test(ListRoles::class)
+        ->assertTableActionDoesNotExist('view')
+        ->assertSeeHtml(RoleResource::getUrl('edit', ['record' => $role]));
 });
 
 it('refuses to rename a built-in role from anywhere', function (): void {

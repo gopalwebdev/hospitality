@@ -47,6 +47,14 @@ class Role extends SpatieRole
         return RoleEnum::tryFrom($this->name);
     }
 
+    /**
+     * Who holds this role, or null for one added from the panel.
+     */
+    public function description(): ?string
+    {
+        return $this->toEnum()?->description();
+    }
+
     public function isInUse(): bool
     {
         return $this->holderCount() > 0 || $this->grantedPermissionCount() > 0;

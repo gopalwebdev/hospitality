@@ -13,9 +13,9 @@ use Illuminate\Support\Str;
  * panel shows them grouped rather than alphabetically.
  *
  * The grouping follows the subject half of a permission name — menu.view is
- * Menu, order.manage is Orders — so a permission added from the panel lands in
- * the right group without anything here changing. Anything with an unrecognised
- * subject falls to Other, which is what makes this safe for custom permissions.
+ * Menu, order.manage is Orders — so a new permission lands in the right group
+ * without anything here changing. Anything with an unrecognised subject falls
+ * to Other, which is where a leftover permission code no longer declares shows.
  */
 enum PermissionGroup: string
 {
@@ -27,7 +27,7 @@ enum PermissionGroup: string
     /** Reserved for the product team: never granted to a tenant role. */
     case ProductTeam = 'product-team';
 
-    /** Anything added from the panel whose subject is not one of the above. */
+    /** Anything whose subject is not one of the above: a permission code no longer declares. */
     case Other = 'other';
 
     /**
@@ -56,7 +56,7 @@ enum PermissionGroup: string
             self::People => 'Managing who staffs a tenant.',
             self::Tenant => 'Changing one tenant\'s own configuration and the home screen guests land on.',
             self::ProductTeam => 'Running the platform itself. A role holding any of these is never offered inside a tenant panel.',
-            self::Other => 'Permissions added from this panel. They do nothing until code checks for them.',
+            self::Other => 'Permissions code no longer declares. They do nothing, and can be deleted once no role holds them.',
         };
     }
 
@@ -112,7 +112,7 @@ enum PermissionGroup: string
      * The group a permission name belongs to.
      *
      * Reads the subject half of `subject.ability`, so this answers for a
-     * permission added from the panel as readily as for a declared one.
+     * leftover permission as readily as for a declared one.
      */
     public static function forPermissionName(string $name): self
     {

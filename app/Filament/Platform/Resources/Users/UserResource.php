@@ -5,9 +5,7 @@ namespace App\Filament\Platform\Resources\Users;
 use App\Filament\Platform\Resources\Users\Pages\CreateUser;
 use App\Filament\Platform\Resources\Users\Pages\EditUser;
 use App\Filament\Platform\Resources\Users\Pages\ListUsers;
-use App\Filament\Platform\Resources\Users\Pages\ViewUser;
 use App\Filament\Platform\Resources\Users\Schemas\UserForm;
-use App\Filament\Platform\Resources\Users\Schemas\UserInfolist;
 use App\Filament\Platform\Resources\Users\Tables\UsersTable;
 use App\Models\User;
 use BackedEnum;
@@ -17,7 +15,6 @@ use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
-use UnitEnum;
 
 /**
  * Every account on the platform, from the product team panel.
@@ -43,10 +40,7 @@ class UserResource extends Resource
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedUsers;
 
     #[\Override]
-    protected static string|UnitEnum|null $navigationGroup = 'Access control';
-
-    #[\Override]
-    protected static ?int $navigationSort = 30;
+    protected static ?int $navigationSort = 10;
 
     #[\Override]
     protected static ?string $recordTitleAttribute = 'name';
@@ -54,11 +48,6 @@ class UserResource extends Resource
     public static function form(Schema $schema): Schema
     {
         return UserForm::configure($schema);
-    }
-
-    public static function infolist(Schema $schema): Schema
-    {
-        return UserInfolist::configure($schema);
     }
 
     public static function table(Table $table): Table
@@ -87,12 +76,29 @@ class UserResource extends Resource
         return ! Filament::auth()->user()?->is($record) && parent::canDelete($record);
     }
 
+    /**
+     * The line under an account's name: where its codes go, and where it belongs.
+     */
+    public static function recordSummary(Model $record): string
+    {
+        if (! $record instanceof User) {
+            return '';
+        }
+
+        $belongs = match (true) {
+            $record->isAdmin() => 'Product team',
+            $record->tenant_id !== null => $record->loadMissing('tenant')->tenant?->name ?? 'A tenant',
+            default => 'No tenant',
+        };
+
+        return $record->email.' · '.$belongs;
+    }
+
     public static function getPages(): array
     {
         return [
             'index' => ListUsers::route('/'),
             'create' => CreateUser::route('/create'),
-            'view' => ViewUser::route('/{record}'),
             'edit' => EditUser::route('/{record}/edit'),
         ];
     }

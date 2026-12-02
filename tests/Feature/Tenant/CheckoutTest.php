@@ -113,6 +113,26 @@ it('settles a whole room with one payment from the panel', function (): void {
         ->and($second->fresh()?->paymentState())->toBe(PaymentState::Paid);
 });
 
+it('stops offering settling on a room once it has been paid in full', function (): void {
+    $tenant = Tenant::factory()->create();
+    $room = Location::factory()->ofTenant($tenant)->room()->create();
+    $order = orderAtLocation($tenant, $room, 90000);
+
+    enterTenantPanel($tenant, RoleEnum::Owner);
+
+    Livewire::test(ListLocations::class)
+        ->callAction(
+            TestAction::make('settle')->table($room),
+            [
+                'orders' => [$order->id],
+                'method' => PaymentMethod::Cash->value,
+                'amount' => 900,
+            ],
+        )
+        ->assertHasNoActionErrors()
+        ->assertActionHidden(TestAction::make('settle')->table($room));
+});
+
 it('offers no settling on a location that owes nothing', function (): void {
     $tenant = Tenant::factory()->create();
     $room = Location::factory()->ofTenant($tenant)->room()->create();

@@ -12,7 +12,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Facades\Filament;
-use Filament\Forms\Components\Select;
+use Filament\Forms\Components\CheckboxList;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -138,16 +138,16 @@ it('creates an account and puts it on this tenant roster', function (): void {
         ->and($created->isAdmin())->toBeFalse();
 });
 
-it('joins an existing account to the tenant rather than duplicating it', function (): void {
+it('refuses an address that already has an account at another tenant', function (): void {
     $tenant = Tenant::factory()->create();
     $other = Tenant::factory()->create();
 
-    $existing = User::factory()->create(['email' => 'chef@example.com', 'name' => 'Chef']);
-    $existing->tenants()->attach($other);
-    $existing->assignRole(RoleEnum::Owner->value);
+    $existing = User::factory()->ofTenant($other)->create(['email' => 'chef@example.com', 'name' => 'Chef']);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
+    // One email belongs to one tenant only: joining this account to a second
+    // roster would let this tenant's owner reach someone else's staff.
     Livewire::test(CreateUser::class)
         ->fillForm([
             'name' => 'Chef',
@@ -155,29 +155,40 @@ it('joins an existing account to the tenant rather than duplicating it', functio
             'roles' => [RoleEnum::Staff->value],
         ])
         ->call('create')
-        ->assertHasNoFormErrors();
+        ->assertHasFormErrors(['email']);
 
-    expect(User::query()->withEmail('chef@example.com')->count())->toBe(1)
-        ->and($existing->refresh()->tenants()->count())->toBe(2)
-        // Roles are held per account, so joining a second tenant must not
-        // rewrite what this person may do at the first.
-        ->and($existing->hasRole(RoleEnum::Owner->value))->toBeTrue()
-        ->and($existing->hasRole(RoleEnum::Staff->value))->toBeFalse();
+    expect(User::query()->withoutGlobalScopes()->withEmail('chef@example.com')->count())->toBe(1)
+        ->and($existing->refresh()->tenants()->pluck('tenants.id')->all())->toBe([$other->id]);
 });
 
-it('finds an existing account however the address was capitalised', function (): void {
+it('refuses an existing address however it was capitalised', function (): void {
     $tenant = Tenant::factory()->create();
-    $existing = User::factory()->create(['email' => 'chef@example.com']);
+    User::factory()->create(['email' => 'chef@example.com']);
 
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     Livewire::test(CreateUser::class)
         ->fillForm(['name' => 'Chef', 'email' => 'CHEF@example.com'])
         ->call('create')
+        ->assertHasFormErrors(['email']);
+
+    expect(User::query()->withoutGlobalScopes()->withEmail('chef@example.com')->count())->toBe(1);
+});
+
+it('never lets a tenant change someone else\'s email', function (): void {
+    $tenant = Tenant::factory()->create();
+    $member = User::factory()->ofTenant($tenant)->create(['email' => 'member@example.com']);
+    $member->assignRole(RoleEnum::Staff->value);
+
+    enterTenantPanel($tenant, RoleEnum::Owner);
+
+    Livewire::test(EditUser::class, ['record' => $member->id])
+        ->assertFormFieldDisabled('email')
+        ->fillForm(['email' => 'taken-over@example.com'])
+        ->call('save')
         ->assertHasNoFormErrors();
 
-    expect(User::query()->withEmail('chef@example.com')->count())->toBe(1)
-        ->and($existing->refresh()->tenants()->whereKey($tenant)->exists())->toBeTrue();
+    expect($member->refresh()->email)->toBe('member@example.com');
 });
 
 it('requires a name and a real email address', function (array $data, array $errors): void {
@@ -213,7 +224,7 @@ it('offers only the roles a tenant may hand out', function (): void {
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     Livewire::test(CreateUser::class)
-        ->assertFormFieldExists('roles', function (Select $field) use ($productTeamRole): bool {
+        ->assertFormFieldExists('roles', function (CheckboxList $field) use ($productTeamRole): bool {
             $offered = array_keys($field->getOptions());
 
             expect($offered)->toContain(RoleEnum::Staff->value)

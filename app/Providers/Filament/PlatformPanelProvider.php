@@ -3,6 +3,9 @@
 namespace App\Providers\Filament;
 
 use App\Enums\FilamentPanel;
+use App\Filament\Auth\EditProfile;
+use App\Filament\AvatarProviders\InitialsAvatarProvider;
+use App\Filament\PanelConventions;
 use App\Filament\Platform\Auth\Login;
 use App\Http\Middleware\SetLocale;
 use Filament\Http\Middleware\Authenticate;
@@ -43,9 +46,16 @@ class PlatformPanelProvider extends PanelProvider
             ->path(FilamentPanel::Platform->path())
             ->domain(config()->string('app.domain'))
             ->login(Login::class)
+            // Your own name and email, from the user menu. The email changes only
+            // once a code sent to the new address is entered. See EditProfile.
+            ->profile(EditProfile::class, isSimple: false)
             ->brandName(FilamentPanel::Platform->brandName())
             ->brandLogo(fn (): View => view('filament.brand', ['panel' => FilamentPanel::Platform]))
             ->brandLogoHeight('2rem')
+            ->defaultAvatarProvider(InitialsAvatarProvider::class)
+            // Sticky, end-aligned form buttons and icon-button record actions
+            // on every page of this panel. See App\Filament\PanelConventions.
+            ->bootUsing(fn (): mixed => PanelConventions::apply())
             ->colors([
                 'primary' => Color::Indigo,
             ])
@@ -60,6 +70,9 @@ class PlatformPanelProvider extends PanelProvider
             // getGloballySearchableAttributes() went with it rather than
             // sitting dead.
             ->globalSearch(false)
+            // Users and Tenants sit ungrouped at the top; the groups follow in
+            // this order. See .ai/rules/filament.md.
+            ->navigationGroups(['Access control', 'Configuration'])
             ->sidebarCollapsibleOnDesktop()
             // The page takes all of that width. Filament centres it at 80rem
             // otherwise, between two empty bands. See .ai/rules/providers-filament.md.
@@ -88,6 +101,11 @@ class PlatformPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): View => view('filament.number-inputs'),
+            )
+            // Every table's search box, wider than Filament draws it.
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): View => view('filament.table-search'),
             )
             // A request that fails on the server shows a notification rather
             // than the raw error page in a modal.

@@ -3,6 +3,8 @@
 namespace App\Providers\Filament;
 
 use App\Enums\FilamentPanel;
+use App\Filament\Auth\EditProfile;
+use App\Filament\AvatarProviders\InitialsAvatarProvider;
 use App\Filament\Tenant\Auth\Login;
 use App\Http\Middleware\SetLocale;
 use App\Models\Tenant;
@@ -43,12 +45,16 @@ class TenantPanelProvider extends PanelProvider
             ->tenant(Tenant::class, slugAttribute: 'slug')
             ->tenantDomain('{tenant:slug}.'.config()->string('app.domain'))
             ->login(Login::class)
+            // Your own name and email, from the user menu. The email changes only
+            // once a code sent to the new address is entered. See EditProfile.
+            ->profile(EditProfile::class, isSimple: false)
             ->brandName(fn (): string => $this->brandName())
             ->brandLogo(fn (): View => view('filament.brand', [
                 'panel' => FilamentPanel::Tenant,
                 'name' => $this->brandName(),
             ]))
             ->brandLogoHeight('2rem')
+            ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->colors([
                 'primary' => Color::Amber,
                 // The menu page's category rows; amber is the featured items'.
@@ -100,6 +106,11 @@ class TenantPanelProvider extends PanelProvider
             ->renderHook(
                 PanelsRenderHook::HEAD_END,
                 fn (): View => view('filament.number-inputs'),
+            )
+            // Every table's search box, wider than Filament draws it.
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): View => view('filament.table-search'),
             )
             // A request that fails on the server shows a notification rather
             // than the raw error page in a modal.

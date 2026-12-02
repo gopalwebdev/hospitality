@@ -2,7 +2,6 @@
 
 namespace App\Filament\Platform\Resources\Tenants\Tables;
 
-use App\Enums\TenantType;
 use App\Models\Tenant;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -25,19 +24,28 @@ class TenantsTable
                 TextColumn::make('name')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('type')
+                TextColumn::make('tenantType.name')
+                    ->label('Type')
                     ->badge()
-                    ->formatStateUsing(fn (TenantType $state): string => $state->label())
+                    ->placeholder('No type')
                     ->sortable(),
+                // Opens the tenant's site in a new tab.
                 TextColumn::make('slug')
                     ->label('Subdomain')
-                    ->searchable(),
+                    ->searchable()
+                    ->url(fn (Tenant $record): string => $record->storefrontUrl())
+                    ->openUrlInNewTab()
+                    ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
+                    ->iconPosition('after'),
                 TextColumn::make('phone')
                     ->label('Mobile')
                     ->state(fn (Tenant $record): string => $record->dialablePhone())
                     ->searchable(),
                 TextColumn::make('email')
                     ->searchable()
+                    ->placeholder('None')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('telephone')
                     ->placeholder('None')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('secondary_phone')
@@ -68,8 +76,10 @@ class TenantsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('type')
-                    ->options(TenantType::options()),
+                SelectFilter::make('tenant_type_id')
+                    ->label('Type')
+                    ->relationship('tenantType', 'name')
+                    ->preload(),
                 TernaryFilter::make('is_active')
                     ->label('Open for business'),
             ])

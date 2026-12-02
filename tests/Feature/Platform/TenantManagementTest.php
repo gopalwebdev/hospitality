@@ -3,7 +3,6 @@
 use App\Enums\CountryCallingCode;
 use App\Enums\Permission;
 use App\Enums\Role;
-use App\Enums\TenantType;
 use App\Filament\Platform\Resources\Tenants\Pages\CreateTenant;
 use App\Filament\Platform\Resources\Tenants\Pages\EditTenant;
 use App\Filament\Platform\Resources\Tenants\Pages\ListTenants;
@@ -11,9 +10,9 @@ use App\Filament\Platform\Resources\Tenants\RelationManagers\UsersRelationManage
 use App\Filament\Platform\Resources\Tenants\TenantResource;
 use App\Filament\Platform\Resources\Users\UserResource;
 use App\Models\Tenant;
+use App\Models\TenantType;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Filament\Support\Icons\Heroicon;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -93,7 +92,7 @@ it('creates a tenant with its address and contact details', function (): void {
     Livewire::test(CreateTenant::class)
         ->fillForm([
             'name' => 'Spice Garden',
-            'type' => TenantType::Restaurant->value,
+            'tenant_type_id' => ($restaurant = TenantType::factory()->restaurant()->create())->id,
             'slug' => 'spice',
             'address' => '12 Mount Road, Chennai',
             'pincode' => '600002',
@@ -110,7 +109,7 @@ it('creates a tenant with its address and contact details', function (): void {
     $tenant = Tenant::query()->where('slug', 'spice')->sole();
 
     expect($tenant->name)->toBe('Spice Garden')
-        ->and($tenant->type)->toBe(TenantType::Restaurant)
+        ->and($tenant->tenant_type_id)->toBe($restaurant->id)
         ->and($tenant->address)->toBe('12 Mount Road, Chennai')
         ->and($tenant->pincode)->toBe('600002')
         ->and($tenant->email)->toBe('owner@spice.example.com')
@@ -127,7 +126,6 @@ it('creates a tenant without the optional contact details', function (): void {
     Livewire::test(CreateTenant::class)
         ->fillForm([
             'name' => 'Harbour View',
-            'type' => TenantType::Hotel->value,
             'slug' => 'harbour',
             'address' => '3 Beach Road, Chennai',
             'pincode' => '600001',
@@ -138,7 +136,7 @@ it('creates a tenant without the optional contact details', function (): void {
 
     $tenant = Tenant::query()->where('slug', 'harbour')->sole();
 
-    expect($tenant->type)->toBe(TenantType::Hotel)
+    expect($tenant->tenant_type_id)->toBeNull()
         ->and($tenant->email)->toBeNull()
         ->and($tenant->secondary_phone)->toBeNull()
         // A country code with no number behind it is not kept.
@@ -146,13 +144,13 @@ it('creates a tenant without the optional contact details', function (): void {
         ->and($tenant->phone_country_code)->toBe(CountryCallingCode::India);
 });
 
-it('creates a tenant of every type', function (TenantType $type): void {
+it('creates a tenant without a type', function (): void {
     enterProductTeamPanel();
 
     Livewire::test(CreateTenant::class)
         ->fillForm([
             'name' => 'Northside',
-            'type' => $type->value,
+            'tenant_type_id' => null,
             'slug' => 'northside',
             'address' => '1 Anna Salai, Chennai',
             'pincode' => '600002',
@@ -161,8 +159,8 @@ it('creates a tenant of every type', function (TenantType $type): void {
         ->call('create')
         ->assertHasNoFormErrors();
 
-    expect(Tenant::query()->where('slug', 'northside')->sole()->type)->toBe($type);
-})->with(TenantType::cases());
+    expect(Tenant::query()->where('slug', 'northside')->sole()->tenant_type_id)->toBeNull();
+});
 
 it('suggests a subdomain from the name', function (): void {
     enterProductTeamPanel();
@@ -170,6 +168,33 @@ it('suggests a subdomain from the name', function (): void {
     Livewire::test(CreateTenant::class)
         ->fillForm(['name' => 'Spice Garden'])
         ->assertFormSet(['slug' => 'spice-garden']);
+});
+
+it('shows India as the secondary code of a tenant saved without a secondary number', function (): void {
+    $tenant = Tenant::factory()->create(['secondary_phone' => null, 'secondary_phone_country_code' => null]);
+    enterProductTeamPanel();
+
+    Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
+        ->assertFormSet(['secondary_phone_country_code' => CountryCallingCode::India->value])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    // Still not stored: a code with no number behind it says nothing.
+    expect($tenant->refresh()->secondary_phone_country_code)->toBeNull();
+});
+
+it('never moves the subdomain when a tenant is renamed', function (): void {
+    $tenant = Tenant::factory()->create(['slug' => 'seaview']);
+    enterProductTeamPanel();
+
+    // Printed QR codes point at the subdomain, so a rename must leave it.
+    Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
+        ->fillForm(['name' => 'Seaview Grand'])
+        ->assertFormSet(['slug' => 'seaview'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($tenant->refresh()->slug)->toBe('seaview');
 });
 
 /*
@@ -184,7 +209,6 @@ it('requires everything a tenant cannot trade without', function (): void {
     Livewire::test(CreateTenant::class)
         ->fillForm([
             'name' => null,
-            'type' => null,
             'slug' => null,
             'address' => null,
             'pincode' => null,
@@ -193,7 +217,6 @@ it('requires everything a tenant cannot trade without', function (): void {
         ->call('create')
         ->assertHasFormErrors([
             'name' => 'required',
-            'type' => 'required',
             'slug' => 'required',
             'address' => 'required',
             'pincode' => 'required',
@@ -203,20 +226,20 @@ it('requires everything a tenant cannot trade without', function (): void {
     expect(Tenant::query()->count())->toBe(0);
 });
 
-it('refuses a type the platform does not serve', function (): void {
+it('refuses a type that does not exist', function (): void {
     enterProductTeamPanel();
 
     Livewire::test(CreateTenant::class)
         ->fillForm([
             'name' => 'Corner Cafe',
-            'type' => 'cafe',
+            'tenant_type_id' => 999999,
             'slug' => 'corner',
             'address' => '3 Beach Road, Chennai',
             'pincode' => '600001',
             'phone' => '9000000000',
         ])
         ->call('create')
-        ->assertHasFormErrors(['type']);
+        ->assertHasFormErrors(['tenant_type_id']);
 
     expect(Tenant::query()->count())->toBe(0);
 });
@@ -343,14 +366,15 @@ it('lists every tenant on the platform', function (): void {
 });
 
 it('shows what kind of business each tenant is, and filters on it', function (): void {
-    $ofOneType = Tenant::factory()->create(['type' => TenantType::Hotel]);
-    $ofTheOther = Tenant::factory()->create(['type' => TenantType::Restaurant]);
+    $hotel = TenantType::factory()->hotel()->create();
+    $ofOneType = Tenant::factory()->ofType($hotel)->create();
+    $ofTheOther = Tenant::factory()->ofType(TenantType::factory()->restaurant()->create())->create();
     enterProductTeamPanel();
 
     Livewire::test(ListTenants::class)
-        ->assertTableColumnFormattedStateSet('type', 'Hotel', $ofOneType)
-        ->assertTableColumnFormattedStateSet('type', 'Restaurant', $ofTheOther)
-        ->filterTable('type', TenantType::Hotel->value)
+        ->assertTableColumnStateSet('tenantType.name', 'Hotel', $ofOneType)
+        ->assertTableColumnStateSet('tenantType.name', 'Restaurant', $ofTheOther)
+        ->filterTable('tenant_type_id', $hotel->id)
         ->assertCanSeeTableRecords([$ofOneType])
         ->assertCanNotSeeTableRecords([$ofTheOther]);
 });
@@ -397,23 +421,24 @@ it('updates a tenant', function (): void {
 });
 
 it('changes what kind of business a tenant is after it was onboarded', function (): void {
-    $tenant = Tenant::factory()->create(['type' => TenantType::Restaurant]);
+    $tenant = Tenant::factory()->ofType(TenantType::factory()->restaurant()->create())->create();
+    $hotel = TenantType::factory()->hotel()->create();
     enterProductTeamPanel();
 
     Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
-        ->fillForm(['type' => TenantType::Hotel->value])
+        ->fillForm(['tenant_type_id' => $hotel->id])
         ->call('save')
         ->assertHasNoFormErrors();
 
-    expect($tenant->refresh()->type)->toBe(TenantType::Hotel);
+    expect($tenant->refresh()->tenant_type_id)->toBe($hotel->id);
 });
 
 it('deletes a tenant', function (): void {
     $tenant = Tenant::factory()->create();
     enterProductTeamPanel();
 
-    Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
-        ->callAction('delete');
+    Livewire::test(ListTenants::class)
+        ->callTableAction('delete', $tenant);
 
     expect(Tenant::query()->whereKey($tenant->id)->exists())->toBeFalse();
 });
@@ -439,7 +464,6 @@ it('sends a newly created tenant straight on to creating its owner', function ()
     Livewire::test(CreateTenant::class)
         ->fillForm([
             'name' => 'Corner Cafe',
-            'type' => TenantType::Restaurant->value,
             'slug' => 'corner',
             'address' => '3 Beach Road, Chennai',
             'pincode' => '600001',
@@ -547,7 +571,7 @@ it('names the tenant it is editing, with where it is served and what state it is
     $tenant = Tenant::factory()->create([
         'name' => 'Seaview Residency',
         'slug' => 'seaview',
-        'type' => TenantType::Hotel,
+        'tenant_type_id' => TenantType::factory()->hotel()->create()->id,
         'is_active' => $isActive,
     ]);
     enterProductTeamPanel();
@@ -555,22 +579,59 @@ it('names the tenant it is editing, with where it is served and what state it is
     $page = componentOf(Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()]), EditTenant::class);
 
     expect($page->getHeading())->toBe('Seaview Residency')
-        ->and($page->getSubheading())->toBe('seaview.'.config()->string('app.domain').' · Hotel · '.$state);
+        ->and(strip_tags((string) $page->getSubheading()))->toBe('seaview.'.config()->string('app.domain').' · Hotel · '.$state);
 })->with([
     'open' => [true, 'Open for business'],
     'switched off' => [false, 'Storefront offline'],
 ]);
 
-it('offers opening the dashboard and deleting as icon buttons on the tenant page', function (): void {
+it('keeps an optional telephone for the tenant', function (): void {
     $tenant = Tenant::factory()->create();
     enterProductTeamPanel();
 
-    // An icon button with no icon draws nothing at all: DeleteAction carries
-    // none of its own, so this pins the one given here.
     Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
-        ->assertActionHasIcon('delete', Heroicon::OutlinedTrash)
-        ->assertActionHasIcon('openDashboard', Heroicon::OutlinedArrowTopRightOnSquare)
-        ->assertActionHasUrl('openDashboard', $tenant->signInUrl());
+        ->fillForm(['telephone' => '044 2345 6789'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($tenant->refresh()->telephone)->toBe('044 2345 6789');
+
+    Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
+        ->fillForm(['telephone' => null])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($tenant->refresh()->telephone)->toBeNull();
+});
+
+it('shows each roster member\'s role, status, first sign-in and when they were added', function (): void {
+    $tenant = Tenant::factory()->create();
+    $blocked = User::factory()->ofTenant($tenant)->blocked()->create(['email_verified_at' => null]);
+    enterProductTeamPanel();
+
+    Livewire::test(UsersRelationManager::class, ['ownerRecord' => $tenant, 'pageClass' => EditTenant::class])
+        ->assertTableColumnExists('roles.name')
+        ->assertTableColumnFormattedStateSet('is_active', 'Blocked', $blocked)
+        ->assertTableColumnExists('email_verified_at')
+        ->assertTableColumnExists('created_at')
+        ->assertTableColumnDoesNotExist('tenant_id');
+});
+
+it('keeps the tenant page free of header buttons, linking the site from its summary', function (): void {
+    $tenant = Tenant::factory()->create(['slug' => 'seaview']);
+    enterProductTeamPanel();
+
+    // Opening the dashboard and deleting live on the tenant's row instead.
+    $page = Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
+        ->assertActionDoesNotExist('delete')
+        ->assertActionDoesNotExist('openDashboard');
+
+    expect((string) componentOf($page, EditTenant::class)->getSubheading())
+        ->toContain('href="'.$tenant->storefrontUrl().'" target="_blank"');
+
+    Livewire::test(ListTenants::class)
+        ->assertTableActionHasUrl('openPanel', $tenant->signInUrl(), $tenant)
+        ->assertTableActionVisible('delete', $tenant);
 });
 
 it('shows a roster member\'s email under their name and finds them by it', function (): void {

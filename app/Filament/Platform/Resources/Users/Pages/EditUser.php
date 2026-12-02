@@ -3,28 +3,27 @@
 namespace App\Filament\Platform\Resources\Users\Pages;
 
 use App\Actions\Users\SetUserRoles;
+use App\Filament\Concerns\HeadsPageWithRecord;
 use App\Filament\Platform\Resources\Users\UserResource;
 use App\Filament\Schemas\FormData;
-use App\Models\Tenant;
 use App\Models\User;
+use App\Notifications\EmailChangedNotification;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Notification;
 
 class EditUser extends EditRecord
 {
+    use HeadsPageWithRecord;
+
     #[\Override]
     protected static string $resource = UserResource::class;
 
     protected function getHeaderActions(): array
     {
         return [
-            ViewAction::make()
-                ->icon(Heroicon::OutlinedEye),
             DeleteAction::make()
-                ->icon(Heroicon::OutlinedTrash)
                 ->visible(fn (User $record): bool => UserResource::canDelete($record)),
         ];
     }
@@ -47,60 +46,49 @@ class EditUser extends EditRecord
     }
 
     /**
-     * Save the account, then sync its roles and roster through the actions.
+     * Save the account, then sync its roles through SetUserRoles.
      *
-     * Roles go through SetUserRoles rather than a bound relationship so
-     * Spatie's permission cache is flushed with them; the roster is kept in step
-     * with the tenant column here for the same reason CreateUserAccount does it
-     * on the way in — a tenant nobody is rostered at cannot be opened.
+     * Roles go through the action rather than a bound relationship so
+     * Spatie's permission cache is flushed with them. Where the account
+     * belongs is not on this form at all: it is settled when the account is
+     * created.
      *
      * @param  array<string, mixed>  $data
      */
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
-        // A disabled field is never dehydrated, so an absent key means "leave
-        // them alone" rather than "clear them".
         $roleNames = array_key_exists('roles', $data)
             ? FormData::strings($data, 'roles')
             : null;
 
         unset($data['roles']);
 
+        $oldEmail = $record->getAttribute('email');
+
         $record->update($data);
 
-        if ($record instanceof User) {
-            $this->syncRoster($record);
-
-            if ($roleNames !== null) {
-                app(SetUserRoles::class)($record, $roleNames);
-            }
+        // Only the product team change an email (.ai/rules/users.md). The old
+        // address is told, so a change its owner did not expect is noticed.
+        if ($record->wasChanged('email') && is_string($oldEmail)) {
+            Notification::route('mail', $oldEmail)->notify(new EmailChangedNotification((string) $record->getAttribute('email')));
         }
 
-        return $record->refresh();
+        // A hidden roles list (the product team's) is not dehydrated, so an
+        // absent key means "leave them alone" rather than "clear them".
+        if ($record instanceof User && $roleNames !== null) {
+            app(SetUserRoles::class)($record, $roleNames);
+
+            // Reloaded so the refilled form shows what was just synced.
+            $record->load('roles');
+        }
+
+        // Not refresh(): with nothing changed, re-reading the row the page
+        // already loaded is a duplicate query.
+        return $record;
     }
 
     protected function getSavedNotificationTitle(): ?string
     {
         return 'Account saved';
-    }
-
-    /**
-     * Put the account on the roster of the tenant it now belongs to.
-     *
-     * Only the new tenant is attached; any other tenant they staff is left
-     * alone, because belonging to one is not the same as being taken off the
-     * others. Moving to the platform detaches nothing for the same reason.
-     */
-    private function syncRoster(User $user): void
-    {
-        if ($user->tenant_id === null) {
-            return;
-        }
-
-        $tenant = Tenant::query()->find($user->tenant_id);
-
-        if ($tenant instanceof Tenant) {
-            $user->tenants()->syncWithoutDetaching([$tenant->getKey()]);
-        }
     }
 }

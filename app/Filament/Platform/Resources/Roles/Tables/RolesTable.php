@@ -7,7 +7,6 @@ use App\Filament\Platform\Resources\Roles\RoleResource;
 use App\Models\Role;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -61,9 +60,6 @@ class RolesTable
                     ),
             ])
             ->recordActions([
-                ViewAction::make()
-                    ->iconButton()
-                    ->icon(Heroicon::OutlinedEye),
 
                 // A built-in or in-use role is read-only, and the resource is
                 // where that is decided. Without an explicit check the buttons
@@ -71,12 +67,8 @@ class RolesTable
                 // because Filament authorizes a record action against the
                 // policy, which Gate::before answers first.
                 EditAction::make()
-                    ->iconButton()
-                    ->icon(Heroicon::OutlinedPencilSquare)
                     ->visible(fn (Role $record): bool => RoleResource::canEdit($record)),
                 DeleteAction::make()
-                    ->iconButton()
-                    ->icon(Heroicon::OutlinedTrash)
                     ->visible(fn (Role $record): bool => RoleResource::canDelete($record)),
             ])
             // No bulk delete: the only roles that may be deleted are the custom

@@ -3,8 +3,6 @@
 use App\Enums\Permission as PermissionEnum;
 use App\Enums\PermissionGroup;
 use App\Enums\Role as RoleEnum;
-use App\Filament\Platform\Resources\Permissions\Pages\CreatePermission;
-use App\Filament\Platform\Resources\Permissions\Pages\EditPermission;
 use App\Filament\Platform\Resources\Permissions\Pages\ListPermissions;
 use App\Filament\Platform\Resources\Permissions\PermissionResource;
 use App\Models\Permission;
@@ -76,35 +74,35 @@ it('lists every permission the application declares', function (): void {
         ->assertCanSeeTableRecords(Permission::query()->get());
 });
 
-it('creates a permission', function (): void {
+it('offers no way to create or edit a permission by hand', function (): void {
     enterProductTeamPanel();
 
-    Livewire::test(CreatePermission::class)
-        ->fillForm(['name' => 'table.reserve'])
-        ->call('create')
-        ->assertHasNoFormErrors();
+    // A permission does something only once code checks for it, so they are
+    // declared in App\Enums\Permission and seeded rather than typed in.
+    expect(PermissionResource::hasPage('create'))->toBeFalse()
+        ->and(PermissionResource::hasPage('edit'))->toBeFalse();
 
-    expect(Permission::query()->where('name', 'table.reserve')->exists())->toBeTrue();
+    Livewire::test(ListPermissions::class)
+        ->assertActionDoesNotExist('create');
 });
 
-it('updates a custom permission', function (): void {
-    $permission = Permission::factory()->create(['name' => 'table.reserve']);
+it('says what each permission allows', function (): void {
     enterProductTeamPanel();
 
-    Livewire::test(EditPermission::class, ['record' => $permission->id])
-        ->fillForm(['name' => 'table.book'])
-        ->call('save')
-        ->assertHasNoFormErrors();
+    $permission = Permission::query()->where('name', PermissionEnum::PaymentVoid->value)->sole();
 
-    expect($permission->refresh()->name)->toBe('table.book');
+    Livewire::test(ListPermissions::class)
+        ->assertSee(PermissionEnum::PaymentVoid->description());
+
+    expect($permission->description())->toBe(PermissionEnum::PaymentVoid->description());
 });
 
-it('deletes a custom permission no role holds', function (): void {
+it('deletes a leftover permission no role holds', function (): void {
     $permission = Permission::factory()->create();
     enterProductTeamPanel();
 
-    Livewire::test(EditPermission::class, ['record' => $permission->id])
-        ->callAction('delete');
+    Livewire::test(ListPermissions::class)
+        ->callTableAction('delete', $permission);
 
     expect(Permission::query()->whereKey($permission->id)->exists())->toBeFalse();
 });
@@ -161,8 +159,8 @@ it('deletes a permission once no role holds it', function (): void {
     expect($permission->refresh()->undeletableReason())->toBeNull()
         ->and(PermissionResource::canDelete($permission))->toBeTrue();
 
-    Livewire::test(EditPermission::class, ['record' => $permission->id])
-        ->callAction('delete');
+    Livewire::test(ListPermissions::class)
+        ->callTableAction('delete', $permission);
 
     expect(Permission::query()->whereKey($permission->id)->exists())->toBeFalse();
 });
@@ -280,30 +278,6 @@ it('filters down to only the permissions no category claims', function (): void 
         );
 });
 
-it('requires a permission name written as subject.ability', function (?string $name): void {
-    enterProductTeamPanel();
-
-    Livewire::test(CreatePermission::class)
-        ->fillForm(['name' => $name])
-        ->call('create')
-        ->assertHasFormErrors(['name']);
-})->with([
-    'missing' => null,
-    'no ability' => 'table',
-    'uppercase' => 'Table.reserve',
-    'spaced' => 'table reserve',
-    'two dots' => 'table.reserve.now',
-]);
-
-it('refuses a permission name that already exists', function (): void {
-    enterProductTeamPanel();
-
-    Livewire::test(CreatePermission::class)
-        ->fillForm(['name' => PermissionEnum::MenuView->value])
-        ->call('create')
-        ->assertHasFormErrors(['name' => 'unique']);
-});
-
 /*
 |--------------------------------------------------------------------------
 | Built-in permissions are owned by the code
@@ -314,64 +288,42 @@ it('refuses a permission name that already exists', function (): void {
 |
 */
 
-it('refuses to edit or delete a built-in permission, even for the product team', function (PermissionEnum $permissionEnum): void {
+it('refuses to delete a built-in permission, even for the product team', function (PermissionEnum $permissionEnum): void {
     enterProductTeamPanel();
 
     $permission = Permission::query()->where('name', $permissionEnum->value)->sole();
 
     expect($permission->isBuiltIn())->toBeTrue()
-        ->and(PermissionResource::canEdit($permission))->toBeFalse()
         ->and(PermissionResource::canDelete($permission))->toBeFalse();
 })->with(PermissionEnum::cases());
 
-it('allows editing and deleting a custom permission', function (): void {
-    enterProductTeamPanel();
-
-    $permission = Permission::factory()->create();
-
-    expect($permission->isBuiltIn())->toBeFalse()
-        ->and(PermissionResource::canEdit($permission))->toBeTrue()
-        ->and(PermissionResource::canDelete($permission))->toBeTrue();
-});
-
-it('offers no edit or delete button against a built-in permission', function (): void {
+it('offers no delete button against a built-in permission', function (): void {
     enterProductTeamPanel();
 
     $permission = Permission::query()->where('name', PermissionEnum::MenuView->value)->sole();
 
     Livewire::test(ListPermissions::class)
-        ->assertTableActionHidden('edit', $permission)
-        ->assertTableActionHidden('delete', $permission)
-        ->assertTableActionVisible('view', $permission);
+        ->assertTableActionHidden('delete', $permission);
 });
 
-it('offers edit and delete against a custom permission', function (): void {
+it('offers delete against a leftover permission', function (): void {
     enterProductTeamPanel();
 
     $permission = Permission::factory()->create();
 
     Livewire::test(ListPermissions::class)
-        ->assertTableActionVisible('edit', $permission)
         ->assertTableActionVisible('delete', $permission);
 });
 
-it('closes the edit page for a built-in permission', function (): void {
-    $user = User::factory()->admin()->create();
-    $permission = Permission::query()->where('name', PermissionEnum::MenuView->value)->sole();
+it('lists who holds each permission, with no page per permission', function (): void {
+    enterProductTeamPanel();
 
-    $this->actingAs($user)
-        ->get("http://hospitality.test/dashboard/permissions/{$permission->id}/edit")
-        ->assertForbidden();
-});
+    $permission = Permission::query()->where('name', PermissionEnum::PaymentVoid->value)->sole();
 
-it('still shows a built-in permission read only', function (): void {
-    $user = User::factory()->admin()->create();
-    $permission = Permission::query()->where('name', PermissionEnum::MenuView->value)->sole();
+    expect(PermissionResource::hasPage('view'))->toBeFalse();
 
-    $this->actingAs($user)
-        ->get("http://hospitality.test/dashboard/permissions/{$permission->id}")
-        ->assertOk()
-        ->assertSee(PermissionEnum::MenuView->value);
+    Livewire::test(ListPermissions::class)
+        ->assertTableColumnStateSet('roles.name', [RoleEnum::Owner->value], $permission);
 });
 
 it('refuses to rename a built-in permission from anywhere', function (): void {

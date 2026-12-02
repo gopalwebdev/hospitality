@@ -15,6 +15,14 @@ class CreateRole extends CreateRecord
     protected static string $resource = RoleResource::class;
 
     /**
+     * Named like the list page's button that leads here.
+     */
+    public function getTitle(): string
+    {
+        return 'New role';
+    }
+
+    /**
      * Create the role, then set its permissions through Spatie.
      *
      * The permissions are not bound to the relationship, so they arrive as ids

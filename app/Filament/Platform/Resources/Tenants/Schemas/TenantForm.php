@@ -4,13 +4,13 @@ namespace App\Filament\Platform\Resources\Tenants\Schemas;
 
 use App\Enums\CountryCallingCode;
 use App\Enums\Role as RoleEnum;
-use App\Enums\TenantType;
+use App\Filament\Platform\Resources\TenantTypes\Schemas\TenantTypeForm;
+use App\Filament\Schemas\RecordLayout;
 use App\Models\Tenant;
 use Closure;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
-use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
@@ -23,200 +23,232 @@ class TenantForm
 {
     public static function configure(Schema $schema): Schema
     {
-        // One column of full-width sections, read top to bottom in the order a
-        // tenant is actually set up: what it is called, how big its roster
-        // may get, where it trades, and how to reach it. A two-column grid of
-        // sections put the address beside the name, which read as two unrelated
-        // starting points rather than one sequence.
+        // The main column reads top to bottom in the order a tenant is set up —
+        // what it is called, where it trades, how to reach it — and the aside
+        // holds how it is run: its type, whether it is open, and its limits.
         return $schema
             ->columns(1)
             ->components([
-                Section::make('Identity')
-                    ->description('What this tenant is called, and where it is served from.')
-                    ->icon(Heroicon::OutlinedBuildingStorefront)
-                    ->schema([
-                        TextInput::make('name')
-                            ->required()
-                            ->maxLength(255)
-                            ->prefixIcon(Heroicon::OutlinedIdentification)
-                            ->live(onBlur: true)
-                            ->afterStateUpdated(function (?string $state, Set $set): void {
-                                $set('slug', Str::slug((string) $state));
-                            }),
+                RecordLayout::make(
+                    main: [
+                        self::identitySection(),
+                        self::addressSection(),
+                        self::contactSection(),
+                    ],
+                    aside: [
+                        self::statusSection(),
+                        self::limitsSection(),
+                    ],
+                ),
+            ]);
+    }
 
-                        // The slug is the tenant's subdomain, so it has to stay a valid
-                        // DNS label: lowercase alphanumerics and inner hyphens only.
-                        TextInput::make('slug')
-                            ->label('Subdomain')
-                            ->required()
-                            ->maxLength(63)
-                            ->unique(ignoreRecord: true)
-                            ->rule('regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/')
-                            ->prefixIcon(Heroicon::OutlinedGlobeAlt)
-                            ->suffix(fn (): string => '.'.config()->string('app.domain'))
-                            ->helperText('Lowercase letters, numbers and hyphens. This becomes the address guests scan into.')
-                            ->validationMessages([
-                                'regex' => 'Use lowercase letters, numbers and hyphens only.',
-                            ]),
+    private static function identitySection(): Section
+    {
+        return Section::make('Identity')
+            ->icon(Heroicon::OutlinedBuildingStorefront)
+            ->compact()
+            ->columns(['default' => 1, 'lg' => 2])
+            ->schema([
+                TextInput::make('name')
+                    ->required()
+                    ->maxLength(255)
+                    ->prefixIcon(Heroicon::OutlinedIdentification)
+                    ->live(onBlur: true)
+                    // Only while creating: the slug is the address every
+                    // printed QR code points at, so renaming a tenant must
+                    // never move it.
+                    ->afterStateUpdated(function (?string $state, Set $set, ?Tenant $record): void {
+                        if (! $record instanceof Tenant) {
+                            $set('slug', Str::slug((string) $state));
+                        }
+                    }),
 
-                        // Three buttons, each drawn with its own icon, rather than a
-                        // dropdown: with three choices, seeing them all is one tap
-                        // fewer than opening a list. No default, so onboarding has to
-                        // choose; editable afterwards.
-                        ToggleButtons::make('type')
-                            ->options(TenantType::options())
-                            ->icons(self::typeIcons())
-                            ->enum(TenantType::class)
-                            ->inline()
-                            ->grouped()
-                            ->required()
-                            ->columnSpanFull(),
+                // The slug is the tenant's subdomain, so it has to stay a valid
+                // DNS label: lowercase alphanumerics and inner hyphens only.
+                TextInput::make('slug')
+                    ->label('Subdomain')
+                    ->required()
+                    ->maxLength(63)
+                    ->unique(ignoreRecord: true)
+                    ->rule('regex:/^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/')
+                    ->prefixIcon(Heroicon::OutlinedGlobeAlt)
+                    ->placeholder('seaview')
+                    ->suffix(fn (): string => '.'.config()->string('app.domain'))
+                    ->validationMessages([
+                        'regex' => 'Use lowercase letters, numbers and hyphens only.',
+                    ]),
+            ]);
+    }
 
-                        Toggle::make('is_active')
-                            ->label('Open for business')
-                            ->default(true)
-                            ->onIcon(Heroicon::Check)
-                            ->offIcon(Heroicon::XMark)
-                            ->onColor('success')
-                            ->offColor('gray')
-                            ->helperText('Turning this off takes the storefront offline.')
-                            ->columnSpanFull(),
-                    ])
-                    ->columns(2),
+    private static function addressSection(): Section
+    {
+        return Section::make('Address')
+            ->icon(Heroicon::OutlinedMapPin)
+            ->compact()
+            ->columns(['default' => 1, 'lg' => 4])
+            ->schema([
+                TextInput::make('address')
+                    ->required()
+                    ->maxLength(255)
+                    ->prefixIcon(Heroicon::OutlinedMapPin)
+                    ->columnSpan(['lg' => 3]),
 
-                Section::make('Limits')
-                    ->description('How many accounts may hold each role here. An admin sets these; the tenant cannot raise its own.')
-                    ->icon(Heroicon::OutlinedUserGroup)
-                    ->schema([
-                        TextInput::make('max_owners')
-                            ->label('Max owners')
-                            ->prefixIcon(Heroicon::OutlinedShieldCheck)
-                            ->suffix('accounts')
-                            ->numeric()
-                            ->integer()
-                            ->minValue(1)
-                            ->default(fn (): int => config()->integer('tenants.default_max_owners'))
-                            ->required()
-                            ->helperText('At least one tenant owner is required.')
-                            ->rule(fn (?Tenant $record): Closure => self::notBelowCurrentHolders($record, RoleEnum::Owner)),
-
-                        TextInput::make('max_staff')
-                            ->label('Max staff')
-                            ->prefixIcon(Heroicon::OutlinedUsers)
-                            ->suffix('accounts')
-                            ->numeric()
-                            ->integer()
-                            ->minValue(1)
-                            ->default(fn (): int => config()->integer('tenants.default_max_staff'))
-                            ->required()
-                            ->helperText('How many floor staff accounts this tenant may have at once.')
-                            ->rule(fn (?Tenant $record): Closure => self::notBelowCurrentHolders($record, RoleEnum::Staff)),
-                    ])
-                    ->columns(2),
-
-                Section::make('Where it trades')
-                    ->description('The address of the business itself.')
-                    ->icon(Heroicon::OutlinedMapPin)
-                    ->schema([
-                        TextInput::make('address')
-                            ->required()
-                            ->maxLength(255)
-                            ->prefixIcon(Heroicon::OutlinedMapPin)
-                            ->columnSpan(2),
-
-                        TextInput::make('pincode')
-                            ->label('Pincode')
-                            ->required()
-                            ->maxLength(16)
-                            ->prefixIcon(Heroicon::OutlinedHashtag)
-                            ->inputMode('numeric'),
-                    ])
-                    ->columns(3),
-
-                // The platform's own record of how to reach whoever runs this
-                // tenant. What guests see is on the tenant's settings
-                // page, which the tenant edits itself.
-                Section::make('How the platform reaches them')
-                    ->description('Not shown to guests: the storefront contact details are on the tenant’s own settings page.')
-                    ->icon(Heroicon::OutlinedPhone)
-                    ->schema([
-                        TextInput::make('email')
-                            ->label('Email')
-                            ->email()
-                            ->maxLength(255)
-                            ->prefixIcon(Heroicon::OutlinedEnvelope)
-                            ->columnSpanFull(),
-
-                        // Stored as two columns: the calling code, and the
-                        // national number on its own. Only India is served for
-                        // now, so the code is a one-option select rather than
-                        // something to type wrongly. Each pair sits on one line
-                        // where there is room for it and stacks where there is
-                        // not: a phone is too narrow to give the code and the
-                        // number a box apiece.
-                        Grid::make(['default' => 1, '@sm' => 5])
-                            ->gridContainer()
-                            ->schema([
-                                Select::make('phone_country_code')
-                                    ->label('Country code')
-                                    ->options(CountryCallingCode::options())
-                                    ->default(CountryCallingCode::India->value)
-                                    ->selectablePlaceholder(false)
-                                    ->prefixIcon(Heroicon::OutlinedFlag)
-                                    ->required()
-                                    ->columnSpan(['@sm' => 2]),
-
-                                TextInput::make('phone')
-                                    ->label('Mobile number')
-                                    ->tel()
-                                    ->required()
-                                    ->prefixIcon(Heroicon::OutlinedDevicePhoneMobile)
-                                    ->rule('digits:'.CountryCallingCode::India->mobileNumberLength())
-                                    ->maxLength(CountryCallingCode::longestMobileNumberLength())
-                                    ->helperText(sprintf('%d digits, without the country code.', CountryCallingCode::India->mobileNumberLength()))
-                                    ->columnSpan(['@sm' => 3]),
-                            ]),
-
-                        Grid::make(['default' => 1, '@sm' => 5])
-                            ->gridContainer()
-                            ->schema([
-                                Select::make('secondary_phone_country_code')
-                                    ->label('Secondary country code')
-                                    ->options(CountryCallingCode::options())
-                                    ->prefixIcon(Heroicon::OutlinedFlag)
-                                    ->requiredWith('secondary_phone')
-                                    // A code with no number behind it says nothing, so
-                                    // it is stored only while there is one.
-                                    ->dehydrateStateUsing(fn (?string $state, Get $get): ?string => filled($get('secondary_phone')) ? $state : null)
-                                    ->columnSpan(['@sm' => 2]),
-
-                                TextInput::make('secondary_phone')
-                                    ->label('Secondary mobile number')
-                                    ->tel()
-                                    ->prefixIcon(Heroicon::OutlinedDevicePhoneMobile)
-                                    ->rule('digits:'.CountryCallingCode::India->mobileNumberLength())
-                                    ->maxLength(CountryCallingCode::longestMobileNumberLength())
-                                    ->columnSpan(['@sm' => 3]),
-                            ]),
-                    ])
-                    ->columns(2),
+                TextInput::make('pincode')
+                    ->label('Pincode')
+                    ->required()
+                    ->maxLength(16)
+                    ->prefixIcon(Heroicon::OutlinedHashtag)
+                    ->inputMode('numeric'),
             ]);
     }
 
     /**
-     * Each type's icon, keyed by stored value, for the type buttons.
-     *
-     * @return array<string, Heroicon>
+     * The platform's own record of how to reach whoever runs this tenant,
+     * never shown to guests: what guests see is on the tenant's own settings
+     * page, which the tenant edits itself.
      */
-    private static function typeIcons(): array
+    private static function contactSection(): Section
     {
-        $icons = [];
+        return Section::make('Platform contact')
+            ->icon(Heroicon::OutlinedPhone)
+            ->compact()
+            ->columns(['default' => 1, 'lg' => 2])
+            ->schema([
+                TextInput::make('email')
+                    ->label('Email')
+                    ->email()
+                    ->maxLength(255)
+                    ->prefixIcon(Heroicon::OutlinedEnvelope),
 
-        foreach (TenantType::cases() as $type) {
-            $icons[$type->value] = $type->icon();
-        }
+                // A landline, typed as it is dialled, so free text rather than
+                // a code and a number.
+                TextInput::make('telephone')
+                    ->label('Telephone')
+                    ->tel()
+                    ->maxLength(32)
+                    ->placeholder('044 2345 6789')
+                    ->prefixIcon(Heroicon::OutlinedPhoneArrowUpRight),
 
-        return $icons;
+                self::phone('phone', 'phone_country_code', 'Mobile number', isRequired: true),
+                self::phone('secondary_phone', 'secondary_phone_country_code', 'Secondary mobile number', isRequired: false),
+            ]);
+    }
+
+    /**
+     * What kind of business it is, and whether its storefront is up.
+     */
+    private static function statusSection(): Section
+    {
+        return Section::make('Status')
+            ->icon(Heroicon::OutlinedSignal)
+            ->compact()
+            ->schema([
+                Toggle::make('is_active')
+                    ->label('Open for business')
+                    ->default(true)
+                    ->onIcon(Heroicon::Check)
+                    ->offIcon(Heroicon::XMark)
+                    ->onColor('success')
+                    ->offColor('gray'),
+
+                // Optional. A type decides which kinds of location the tenant
+                // is offered; a tenant with none is offered all. A new type can
+                // be added from here without leaving.
+                Select::make('tenant_type_id')
+                    ->label('Type')
+                    ->relationship('tenantType', 'name')
+                    ->placeholder('No type')
+                    ->prefixIcon(Heroicon::OutlinedTag)
+                    ->preload()
+                    ->searchable()
+                    ->native(false)
+                    ->createOptionForm(TenantTypeForm::components())
+                    ->createOptionModalHeading('New tenant type'),
+            ]);
+    }
+
+    /**
+     * How many accounts may hold each role here. The product team set these;
+     * a tenant cannot raise its own.
+     */
+    private static function limitsSection(): Section
+    {
+        return Section::make('Limits')
+            ->icon(Heroicon::OutlinedUserGroup)
+            ->compact()
+            ->schema([
+                TextInput::make('max_owners')
+                    ->label('Max owners')
+                    ->prefixIcon(Heroicon::OutlinedShieldCheck)
+                    ->suffix('accounts')
+                    ->numeric()
+                    ->integer()
+                    ->minValue(1)
+                    ->default(fn (): int => config()->integer('tenants.default_max_owners'))
+                    ->required()
+                    ->rule(fn (?Tenant $record): Closure => self::notBelowCurrentHolders($record, RoleEnum::Owner)),
+
+                TextInput::make('max_staff')
+                    ->label('Max staff')
+                    ->prefixIcon(Heroicon::OutlinedUsers)
+                    ->suffix('accounts')
+                    ->numeric()
+                    ->integer()
+                    ->minValue(1)
+                    ->default(fn (): int => config()->integer('tenants.default_max_staff'))
+                    ->required()
+                    ->rule(fn (?Tenant $record): Closure => self::notBelowCurrentHolders($record, RoleEnum::Staff)),
+            ]);
+    }
+
+    /**
+     * A calling code and a number, side by side where there is room.
+     *
+     * Only India is served for now, so the code defaults to it and the number
+     * is told how many digits to expect by its placeholder. A secondary code
+     * with no number behind it says nothing, so it is stored only while there
+     * is one.
+     */
+    private static function phone(string $number, string $code, string $label, bool $isRequired): Grid
+    {
+        $digits = CountryCallingCode::India->mobileNumberLength();
+
+        $codeField = Select::make($code)
+            ->label('Code')
+            ->options(CountryCallingCode::options())
+            ->default(CountryCallingCode::India->value)
+            ->selectablePlaceholder(false)
+            ->native(false)
+            ->columnSpan(['lg' => 2]);
+
+        $codeField = $isRequired
+            ? $codeField->required()
+            : $codeField
+                // A record saved without a secondary number has no code;
+                // show India rather than an empty select.
+                ->afterStateHydrated(function (Select $component, ?string $state): void {
+                    if (blank($state)) {
+                        $component->state(CountryCallingCode::India->value);
+                    }
+                })
+                ->requiredWith($number)
+                ->dehydrateStateUsing(fn (?string $state, Get $get): ?string => filled($get($number)) ? $state : null);
+
+        return Grid::make(['default' => 1, 'lg' => 5])
+            ->schema([
+                $codeField,
+
+                TextInput::make($number)
+                    ->label($label)
+                    ->tel()
+                    ->required($isRequired)
+                    ->prefixIcon(Heroicon::OutlinedDevicePhoneMobile)
+                    ->placeholder(str_repeat('0', $digits))
+                    ->rule('digits:'.$digits)
+                    ->maxLength(CountryCallingCode::longestMobileNumberLength())
+                    ->columnSpan(['lg' => 3]),
+            ]);
     }
 
     /**

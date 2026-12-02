@@ -3,24 +3,28 @@
 namespace App\Filament\Platform\Resources\Roles\Pages;
 
 use App\Actions\Roles\SetRolePermissions;
+use App\Filament\Concerns\HeadsPageWithRecord;
 use App\Filament\Platform\Resources\Roles\RoleResource;
 use App\Filament\Platform\Resources\Roles\Schemas\RoleForm;
 use App\Models\Role;
 use Filament\Actions\DeleteAction;
 use Filament\Resources\Pages\EditRecord;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 
 class EditRole extends EditRecord
 {
+    use HeadsPageWithRecord;
+
     #[\Override]
     protected static string $resource = RoleResource::class;
 
     protected function getHeaderActions(): array
     {
         return [
+            // Hidden for a built-in or in-use role, which the resource
+            // refuses: offering it would only lead to a 403.
             DeleteAction::make()
-                ->icon(Heroicon::OutlinedTrash),
+                ->visible(fn (Role $record): bool => RoleResource::canDelete($record)),
         ];
     }
 

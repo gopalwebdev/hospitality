@@ -9,7 +9,7 @@ paths:
 # Locations
 
 ## One generic module, never separate Rooms and Tables
-`locations` is where an order goes. The project owner asked for "Rooms for hotels and Tables for restaurants" and the answer is **one** table, one resource, one policy, with `App\Enums\LocationKind` as the only place a kind of place is named — the same shape as `TenantType`, and for the same reason as the wording rule in `.ai/rules/general.md`: this is one product for hotels, restaurants and hospitals.
+`locations` is where an order goes. The project owner asked for "Rooms for hotels and Tables for restaurants" and the answer is **one** table, one resource, one policy, with `App\Enums\LocationKind` as the only place a kind of place is named, and for the same reason as the wording rule in `.ai/rules/general.md`: this is one product for hotels, restaurants and hospitals.
 
 Two tables were considered and rejected. They would have duplicated the form, the table, the policy, the factory and the tenant scoping, and given `orders` two nullable foreign keys where exactly one had to be set — a pairing rule with nothing to enforce it now that CHECK constraints are gone (`.ai/rules/migrations.md`).
 
@@ -25,11 +25,11 @@ A fourth kind, `Zone`, plus a self-referencing nullable `locations.parent_id`, e
 So: no `parent_id`, no `LocationObserver`, no `Zone`. If grouping by floor is ever genuinely wanted, reach for a filter before reaching for a tree.
 
 ## A tenant's type decides which kinds it is offered — in the form *and* the tabs
-`TenantType::locationKinds()` is Hotel and Hospital → `[Room, Area]`, Restaurant → `[Table, Area]`. A hotel is never invited to file something as a Table. `defaultLocationKind()` is what the form preselects, so staff adding a floor of rooms type a name and nothing else.
+`Tenant::locationKinds()` reads the tenant's type row (`tenant_types.location_kinds`): the seeded Hotel and Hospital offer `[Room, Area]`, Restaurant `[Table, Area]`, so a hotel is never invited to file something as a Table. `Tenant::defaultLocationKind()` is what the form preselects, so staff adding a floor of rooms type a name and nothing else. **A tenant with no type is offered every kind and preselects none** — tabs included. See `.ai/rules/enums.md`.
 
 **`ListLocations::getTabs()` reads the same list**, and that is the point rather than an incidental. It used to iterate `LocationKind::cases()`, so a hotel's locations page drew a permanently empty **"Table 0"** tab and a restaurant drew "Room 0". Iterating the enum was the safe-looking choice — "a kind added later cannot leave a tab behind" — but the list it should iterate is the tenant's own answer, which has that property too. Anywhere else that offers a kind must read `locationKinds()`, not `cases()`.
 
-**An existing row keeps its kind when its tenant's type changes.** Nothing migrates and nothing is re-filed. `LocationForm` adds the record's own kind to the option list so a row created under the old type can still be opened and edited. This is the first thing `tenants.type` actually decides — see `.ai/rules/enums.md`, whose "decides nothing yet" section this replaced.
+**An existing row keeps its kind when its tenant's type changes.** Nothing migrates and nothing is re-filed. `LocationForm` adds the record's own kind to the option list so a row created under the old type can still be opened and edited. This is the only thing a tenant's type decides.
 
 ## An order keeps a copy of where it went
 `orders.location_id` is `nullOnDelete` and `orders.location_name` is a translated `jsonb` **copy**, exactly as `order_lines.name` copies an item's. Renaming Room 204, or deleting it, never rewrites an order that was delivered there.

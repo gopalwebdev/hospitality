@@ -6,25 +6,25 @@ paths:
 # Migrations
 
 ## One migration file per table, edited in place
-Standing instruction from the project owner: every table has exactly **one** migration, `create_<table>_table`, and a change to a table is an edit to that file — never a new `add_`, `alter_` or `rename_` migration. The history was squashed to this shape, `0001_01_01_000000_create_tenants_table.php` onwards, numbered in foreign key order. A new table takes the next number (rename the timestamped file `make:migration` writes). Laravel's multi-table stubs (users and sessions, cache and cache_locks, jobs, job_batches and failed_jobs) and Spatie's five permission tables are split one table per file as well.
+Standing instruction from the project owner: every table has exactly **one** migration, `create_<table>_table`, and a change to a table is an edit to that file — never a new `add_`, `alter_` or `rename_` migration. The history was squashed to this shape, `0001_01_01_000000_create_tenant_types_table.php` and `000001` tenants onwards, numbered in foreign key order. A new table takes the next number (rename the timestamped file `make:migration` writes). Laravel's multi-table stubs (users and sessions, cache and cache_locks, jobs, job_batches and failed_jobs) and Spatie's five permission tables are split one table per file as well.
 
-The three add-on tables end at `000028`. From there:
+The three add-on tables end at `000029`. From there:
 
 | | |
 | --- | --- |
-| `000029` | locations |
-| `000030` | payment_devices |
-| `000031` | orders |
-| `000032` | order_lines |
-| `000033` | order_line_choices |
-| `000034` | order_charges |
-| `000035` | stock_movements |
-| `000036` | tenant_opening_hours |
-| `000037` | tax_codes |
-| `000038` | payments |
-| `000039` | order_payments |
+| `000030` | locations |
+| `000031` | payment_devices |
+| `000032` | orders |
+| `000033` | order_lines |
+| `000034` | order_line_choices |
+| `000035` | order_charges |
+| `000036` | stock_movements |
+| `000037` | tenant_opening_hours |
+| `000038` | tax_codes |
+| `000039` | payments |
+| `000040` | order_payments |
 
-**Renumbering is expected, and it has happened twice.** When `menu_item_additions` was deleted, everything after it moved down one. When `locations` and `payment_devices` arrived they had to be created *before* `orders`, which now carries a foreign key to `locations`, so the seven files from `orders` to `tax_codes` each moved up two. Nothing outside this rule file names a migration by number, which is what makes that safe — keep it that way.
+**Renumbering is expected, and it has happened three times.** When `tenant_types` arrived it had to come before `tenants`, which carries a foreign key to it, so it took `000000` and every other file moved up one. When `menu_item_additions` was deleted, everything after it moved down one. When `locations` and `payment_devices` arrived they had to be created *before* `orders`, which now carries a foreign key to `locations`, so the seven files from `orders` to `tax_codes` each moved up two. Nothing outside this rule file names a migration by number, which is what makes that safe — keep it that way.
 
 The consequence is deliberate, and "for now": a database is rebuilt with `php artisan migrate:fresh --seed` after a schema change rather than migrated forward. Revisit this before anything runs with data worth keeping, because at that point a change needs a forward migration again.
 
@@ -56,6 +56,8 @@ What that costs, and where the cost is paid: nothing at a call site says "this i
 One exception to the plain name: `orders.charges_total`, because `Order::charges()` is already a relation.
 
 ## A phone number is two columns: calling code and national number
+`tenants.telephone` and `tenant_settings.landline_phone` are the exception: a landline is typed the way it is dialled ("044 2345 6789"), so it is one nullable free-text column of 32.
+
 Never one free-text string. The calling code goes in its own column cast to App\Enums\CountryCallingCode (backing values carry the plus, '+91', which keeps them strings when used as array keys), and the national number goes in a column of its own holding digits only — ten of them for India. Size number columns to CountryCallingCode::longestMobileNumberLength(). Tenant::dialablePhone() puts the two halves back together for display; nothing else should concatenate them by hand. See tenants.phone_country_code/phone for the shape.
 
 ## A translated column is jsonb

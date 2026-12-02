@@ -6,8 +6,6 @@ use App\Enums\PermissionGroup;
 use App\Filament\Platform\Resources\Permissions\PermissionResource;
 use App\Models\Permission;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -28,7 +26,8 @@ class PermissionsTable
                     ->sortable(),
                 TextColumn::make('label')
                     ->label('Reads as')
-                    ->state(fn (Permission $record): string => $record->label()),
+                    ->state(fn (Permission $record): string => $record->label())
+                    ->description(fn (Permission $record): ?string => $record->description()),
 
                 // A dozen `subject.ability` strings say nothing on their own,
                 // so every row carries the category it belongs to.
@@ -43,6 +42,10 @@ class PermissionsTable
                     ->state(fn (Permission $record): bool => $record->isBuiltIn())
                     ->boolean()
                     ->tooltip('Built-in permissions are checked by name from code, so they are read-only.'),
+                TextColumn::make('roles.name')
+                    ->label('Granted to')
+                    ->badge()
+                    ->placeholder('No roles'),
                 TextColumn::make('roles_count')
                     ->label('Roles')
                     ->icon(Heroicon::OutlinedIdentification)
@@ -105,22 +108,14 @@ class PermissionsTable
                     }),
             ])
             ->recordActions([
-                ViewAction::make()
-                    ->iconButton()
-                    ->icon(Heroicon::OutlinedEye),
 
-                // As with roles: a built-in or in-use permission is read-only,
-                // and offering the button would lead an admin to a 403.
-                EditAction::make()
-                    ->iconButton()
-                    ->icon(Heroicon::OutlinedPencilSquare)
-                    ->visible(fn (Permission $record): bool => PermissionResource::canEdit($record)),
+                // Only a leftover permission code no longer declares, and no
+                // role holds, may go; offering the button otherwise would lead
+                // an admin to a 403.
                 DeleteAction::make()
-                    ->iconButton()
-                    ->icon(Heroicon::OutlinedTrash)
                     ->visible(fn (Permission $record): bool => PermissionResource::canDelete($record)),
             ])
-            // No bulk delete: only custom permissions no role holds may be
+            // No bulk delete: only leftover permissions no role holds may be
             // deleted, and that is a per-record question.
             ->defaultSort('name');
     }

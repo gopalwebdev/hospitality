@@ -2,6 +2,7 @@
 
 use App\Enums\Permission as PermissionEnum;
 use App\Enums\Role as RoleEnum;
+use App\Filament\Auth\EditProfile;
 use App\Filament\Platform\Resources\Users\Pages\CreateUser;
 use App\Filament\Platform\Resources\Users\Pages\EditUser;
 use App\Filament\Platform\Resources\Users\Pages\ListUsers;
@@ -9,9 +10,12 @@ use App\Filament\Platform\Resources\Users\UserResource;
 use App\Models\Tenant;
 use App\Models\User;
 use App\Notifications\AccountCreatedNotification;
+use App\Notifications\EmailChangedNotification;
 use App\Notifications\SignInCodeNotification;
 use App\Policies\UserPolicy;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Support\Enums\Alignment;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
@@ -33,6 +37,12 @@ beforeEach(function (): void {
 function startCreatingAccount(array $details): array
 {
     $readCodes = captureIssuedCodes();
+
+    // Every account belongs somewhere: a tenant's, unless the details make
+    // it the product team's.
+    if (! ($details['is_admin'] ?? false) && ! array_key_exists('tenant_id', $details)) {
+        $details['tenant_id'] = Tenant::factory()->create()->id;
+    }
 
     $page = Livewire::test(CreateUser::class)
         ->fillForm($details)
@@ -60,15 +70,16 @@ it('serves the accounts page to the product team', function (): void {
         ->assertOk();
 });
 
-it('serves the create, view and edit pages to the product team', function (): void {
+it('serves the create and edit pages to the product team, and no view page', function (): void {
     $platform = User::factory()->admin()->create();
     $other = User::factory()->create();
 
     $this->actingAs($platform);
 
     $this->get('http://hospitality.test/dashboard/users/create')->assertOk();
-    $this->get("http://hospitality.test/dashboard/users/{$other->id}")->assertOk();
     $this->get("http://hospitality.test/dashboard/users/{$other->id}/edit")->assertOk();
+
+    expect(UserResource::hasPage('view'))->toBeFalse();
 });
 
 it('keeps a tenant owner off the accounts page', function (): void {
@@ -336,7 +347,7 @@ it('will not let one code create a second account', function (): void {
         ->assertHasNoFormErrors();
 
     $second = Livewire::test(CreateUser::class)
-        ->fillForm(['name' => 'Second Account', 'email' => 'second@example.com'])
+        ->fillForm(['name' => 'Second Account', 'email' => 'second@example.com', 'is_admin' => true])
         ->call('create')
         ->assertSet('hasRequestedCode', true);
 
@@ -360,7 +371,7 @@ it('issues a second code straight away, with no wait', function (): void {
     ]);
 
     Livewire::test(CreateUser::class)
-        ->fillForm(['name' => 'Second Account', 'email' => 'second@example.com'])
+        ->fillForm(['name' => 'Second Account', 'email' => 'second@example.com', 'is_admin' => true])
         ->call('create')
         ->assertSet('hasRequestedCode', true);
 });
@@ -425,11 +436,12 @@ it('updates an account without letting it move to another tenant', function (): 
 
     enterProductTeamPanel();
 
-    // Where an account belongs is settled when it is opened: the field is
-    // disabled, so a tenant submitted here is never dehydrated and the
+    // Where an account belongs is settled when it is opened: the edit form
+    // has no tenant field, so a tenant submitted here is dropped and the
     // roster it would have moved to is left alone.
     Livewire::test(EditUser::class, ['record' => $staff->id])
-        ->assertFormFieldDisabled('tenant_id')
+        ->assertFormFieldDoesNotExist('tenant_id')
+        ->assertFormFieldDoesNotExist('is_admin')
         ->fillForm([
             'name' => 'Renamed Person',
             'tenant_id' => $to->id,
@@ -444,18 +456,22 @@ it('updates an account without letting it move to another tenant', function (): 
         ->and($staff->tenants->pluck('id')->all())->toBe([$from->id]);
 });
 
-it('never offers the product team to an account that belongs to a tenant', function (): void {
-    $staff = User::factory()->ofTenant(Tenant::factory()->create())->create();
-
+it('asks a new account to belong to a tenant or the product team, never both', function (): void {
     enterProductTeamPanel();
 
-    Livewire::test(EditUser::class, ['record' => $staff->id])
-        ->assertFormFieldDisabled('is_admin')
+    Livewire::test(CreateUser::class)
+        ->assertFormFieldVisible('tenant_id')
         ->fillForm(['is_admin' => true])
-        ->call('save')
-        ->assertHasNoFormErrors();
+        ->assertFormFieldHidden('tenant_id');
+});
 
-    expect($staff->refresh()->isAdmin())->toBeFalse();
+it('requires a tenant for an account that is not the product team', function (): void {
+    enterProductTeamPanel();
+
+    Livewire::test(CreateUser::class)
+        ->fillForm(['name' => 'Nadia Rao', 'email' => 'nadia@example.com', 'is_admin' => false, 'tenant_id' => null])
+        ->call('create')
+        ->assertHasFormErrors(['tenant_id' => 'required']);
 });
 
 it('refuses at the model to put a tenant\'s account on the product team', function (): void {
@@ -468,13 +484,13 @@ it('refuses at the model to put a tenant\'s account on the product team', functi
         ->toThrow(LogicException::class);
 });
 
-it('lets the product team keep no tenant at all', function (): void {
+it('keeps the product team on the product team when the account is edited', function (): void {
     $admin = User::factory()->admin()->create();
 
     enterProductTeamPanel();
 
     Livewire::test(EditUser::class, ['record' => $admin->id])
-        ->assertFormFieldEnabled('is_admin')
+        ->assertFormFieldDoesNotExist('is_admin')
         ->fillForm(['name' => 'Renamed'])
         ->call('save')
         ->assertHasNoFormErrors();
@@ -482,6 +498,147 @@ it('lets the product team keep no tenant at all', function (): void {
     expect($admin->refresh()->name)->toBe('Renamed')
         ->and($admin->isAdmin())->toBeTrue()
         ->and($admin->tenant_id)->toBeNull();
+});
+
+it('saves an account with nothing changed', function (): void {
+    $admin = User::factory()->admin()->create();
+
+    enterProductTeamPanel();
+
+    Livewire::test(EditUser::class, ['record' => $admin->id])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($admin->refresh()->isAdmin())->toBeTrue();
+});
+
+it('says who each role is for beside its checkbox', function (): void {
+    enterProductTeamPanel();
+
+    Livewire::test(CreateUser::class)
+        ->assertFormFieldExists('roles', fn (CheckboxList $field): bool => $field->getDescriptions()[RoleEnum::Staff->value] === RoleEnum::Staff->description());
+});
+
+it('asks for no roles once an account is on the product team', function (): void {
+    enterProductTeamPanel();
+
+    // Gate::before grants the product team everything, so a role adds nothing.
+    Livewire::test(CreateUser::class)
+        ->assertFormFieldVisible('roles')
+        ->fillForm(['is_admin' => true])
+        ->assertFormFieldHidden('roles');
+});
+
+it('heads the edit page with the account and where it belongs', function (): void {
+    $tenant = Tenant::factory()->create(['name' => 'Seaview Residency']);
+    $staff = User::factory()->ofTenant($tenant)->create(['name' => 'Asha Nair', 'email' => 'asha@example.com']);
+    enterProductTeamPanel();
+
+    $page = componentOf(Livewire::test(EditUser::class, ['record' => $staff->id]), EditUser::class);
+
+    expect($page->getHeading())->toBe('Asha Nair')
+        ->and($page->getSubheading())->toBe('asha@example.com · Seaview Residency');
+});
+
+it('says a product team account needs no role, rather than leaving a gap', function (): void {
+    $admin = User::factory()->admin()->create();
+    enterProductTeamPanel();
+
+    Livewire::test(EditUser::class, ['record' => $admin->id])
+        ->assertFormFieldHidden('roles')
+        ->assertSee('The product team hold every permission, so they need no role.');
+});
+
+it('pins save and cancel to the foot of every product team page, at its right edge', function (): void {
+    $admin = User::factory()->admin()->create();
+    enterProductTeamPanel();
+
+    $page = componentOf(Livewire::test(EditUser::class, ['record' => $admin->id]), EditUser::class);
+
+    expect($page->areFormActionsSticky())->toBeTrue()
+        ->and($page->getFormActionsAlignment())->toBe(Alignment::End);
+});
+
+it('shows an account\'s status and settled details beside its form', function (): void {
+    $tenant = Tenant::factory()->create(['name' => 'Seaview Residency']);
+    $staff = User::factory()->ofTenant($tenant)->create(['email_verified_at' => null]);
+    enterProductTeamPanel();
+
+    Livewire::test(EditUser::class, ['record' => $staff->id])
+        ->assertFormFieldExists('is_active')
+        ->assertSee('Belongs to')
+        ->assertSee('Seaview Residency')
+        ->assertSee('First signed in')
+        ->assertSee('Never');
+});
+
+it('finds the product team by filter rather than a column of its own', function (): void {
+    $admin = User::factory()->admin()->create();
+    $staff = User::factory()->ofTenant(Tenant::factory()->create())->create();
+    enterProductTeamPanel();
+
+    Livewire::test(ListUsers::class)
+        ->assertTableColumnDoesNotExist('is_admin')
+        ->filterTable('is_admin', true)
+        ->assertCanSeeTableRecords([$admin])
+        ->assertCanNotSeeTableRecords([$staff]);
+});
+
+it('blocks an account from its edit page', function (): void {
+    $staff = User::factory()->ofTenant(Tenant::factory()->create())->create();
+    enterProductTeamPanel();
+
+    Livewire::test(EditUser::class, ['record' => $staff->id])
+        ->fillForm(['is_active' => false])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($staff->refresh()->is_active)->toBeFalse();
+});
+
+it('never lets anyone block their own account', function (): void {
+    $me = enterProductTeamPanel();
+
+    Livewire::test(EditUser::class, ['record' => $me->id])
+        ->assertFormFieldDisabled('is_active')
+        ->fillForm(['is_active' => false])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($me->refresh()->is_active)->toBeTrue();
+});
+
+it('changes a tenant account\'s email and tells the old address', function (): void {
+    Notification::fake();
+    $staff = User::factory()->ofTenant(Tenant::factory()->create())->create(['email' => 'old@example.com']);
+    enterProductTeamPanel();
+
+    Livewire::test(EditUser::class, ['record' => $staff->id])
+        ->fillForm(['email' => 'new@example.com'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($staff->refresh()->email)->toBe('new@example.com');
+
+    Notification::assertSentOnDemand(
+        EmailChangedNotification::class,
+        fn (EmailChangedNotification $notification, array $channels, object $notifiable): bool => $notifiable->routes['mail'] === 'old@example.com',
+    );
+});
+
+it('lets someone change their own name but never their own email', function (): void {
+    $me = enterProductTeamPanel();
+
+    Livewire::test(EditProfile::class)
+        ->assertFormFieldDisabled('email')
+        ->fillForm(['name' => 'New Name', 'email' => 'mine@example.com'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    $me->refresh();
+
+    expect($me->name)->toBe('New Name')
+        ->and($me->email)->not->toBe('mine@example.com');
 });
 
 it('syncs roles so a permission check answers from the new set immediately', function (): void {

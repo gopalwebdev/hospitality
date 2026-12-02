@@ -18,6 +18,8 @@ return new class extends Migration
             $table->timestamp('email_verified_at')->nullable();
             // The product team. A column rather than a role, so a tenant panel can never hand it out.
             $table->boolean('is_admin')->default(false);
+            // False blocks the account: no sign-in code, and no panel.
+            $table->boolean('is_active')->default(true);
             $table->rememberToken();
             $table->timestamps();
         });

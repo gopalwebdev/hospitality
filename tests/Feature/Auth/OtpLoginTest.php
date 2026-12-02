@@ -47,6 +47,17 @@ function tenantOwner(Tenant $tenant): User
  * Bound: the account is made when the test runs, after beforeEach() has
  * seeded the roles, and making it puts that panel in charge.
  */
+/**
+ * What a sign-in page is opened with: a tenant's names its subdomain, as the
+ * route would hand it over. Every tenant page in this file is on `t1`.
+ *
+ * @return array<string, string>
+ */
+function signInPageParameters(string $page): array
+{
+    return $page === TenantLogin::class ? ['tenant' => 't1'] : [];
+}
+
 dataset('sign-in pages', [
     'product team panel' => [PlatformLogin::class, function (): User {
         Filament::setCurrentPanel(FilamentPanel::Platform->value);
@@ -73,7 +84,7 @@ dataset('sign-in pages', [
 */
 
 it('asks for an address before it asks for a code', function (string $page, User $user): void {
-    Livewire::test($page)
+    Livewire::test($page, signInPageParameters($page))
         ->assertSee('Welcome back')
         ->assertSee('Continue')
         ->assertDontSee('Resend code')
@@ -81,7 +92,7 @@ it('asks for an address before it asks for a code', function (string $page, User
 })->with('sign-in pages');
 
 it('asks for the code, naming the address it went to, once a code is out', function (string $page, User $user): void {
-    Livewire::test($page)
+    Livewire::test($page, signInPageParameters($page))
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
         ->assertSee('Check your email')
@@ -135,7 +146,7 @@ it('signs in only the address the code was sent to', function (): void {
 });
 
 it('submits the code rather than asking for another one', function (string $page, User $user): void {
-    Livewire::test($page)
+    Livewire::test($page, signInPageParameters($page))
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
         ->assertSeeHtml('wire:submit="authenticate"');
@@ -274,7 +285,7 @@ it('goes back to the address step on request', function (): void {
 */
 
 it('signs in as soon as the last digit is typed or a code is pasted', function (string $page, User $user): void {
-    Livewire::test($page)
+    Livewire::test($page, signInPageParameters($page))
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
         ->assertSeeHtml('shouldSubmitOnCompletion: true')
@@ -369,7 +380,7 @@ it('signs a tenant owner into their own tenant panel', function (): void {
     Filament::setCurrentPanel(FilamentPanel::Tenant->value);
     $user = tenantOwner($tenant);
 
-    $component = Livewire::test(TenantLogin::class)
+    $component = Livewire::test(TenantLogin::class, ['tenant' => 't1'])
         ->fillForm(['email' => $user->email])
         ->call('requestCode');
 
@@ -393,7 +404,7 @@ it('signs the product team in on a tenant subdomain they staff no part of', func
     Filament::setCurrentPanel(FilamentPanel::Tenant->value);
     Filament::bootCurrentPanel();
 
-    $component = Livewire::test(TenantLogin::class)
+    $component = Livewire::test(TenantLogin::class, ['tenant' => 't1'])
         ->fillForm(['email' => $user->email])
         ->call('requestCode')
         ->assertHasNoFormErrors();
@@ -422,10 +433,47 @@ it('still refuses a code to an address with no account at all', function (): voi
     Filament::setCurrentPanel(FilamentPanel::Tenant->value);
     Filament::bootCurrentPanel();
 
-    Livewire::test(TenantLogin::class)
+    Livewire::test(TenantLogin::class, ['tenant' => 't1'])
         ->fillForm(['email' => 'nobody@example.com'])
         ->call('requestCode')
         ->assertHasFormErrors(['email']);
+});
+
+it('sends no code on a tenant subdomain to an account of another tenant', function (): void {
+    Tenant::factory()->create(['slug' => 't1']);
+    $elsewhere = tenantOwner(Tenant::factory()->create(['slug' => 't2']));
+    Filament::setCurrentPanel(FilamentPanel::Tenant->value);
+
+    // One email belongs to one tenant only: t2's owner has no account at t1.
+    Livewire::test(TenantLogin::class, ['tenant' => 't1'])
+        ->fillForm(['email' => $elsewhere->email])
+        ->call('requestCode')
+        ->assertHasFormErrors(['email'])
+        ->assertSet('hasRequestedCode', false);
+
+    expect(issuedCodes())->toBeEmpty();
+});
+
+it('sends no code to a blocked account, and says it is blocked', function (string $page, User $user): void {
+    $user->forceFill(['is_active' => false])->save();
+
+    Livewire::test($page, signInPageParameters($page))
+        ->fillForm(['email' => $user->email])
+        ->call('requestCode')
+        ->assertHasFormErrors(['email'])
+        ->assertSee('This account is blocked.');
+
+    expect(issuedCodes())->toBeEmpty();
+})->with('sign-in pages');
+
+it('shuts a blocked account out of a panel it was already signed into', function (): void {
+    $user = platformAdmin();
+
+    $this->actingAs($user)->get('http://hospitality.test/dashboard')->assertOk();
+
+    $user->forceFill(['is_active' => false])->save();
+
+    $this->actingAs($user->refresh())->get('http://hospitality.test/dashboard')->assertForbidden();
 });
 
 it('marks the address verified once a code has been used', function (): void {

@@ -19,6 +19,9 @@ TenantPanelProvider::brandName() resolves per request: the signed-in tenant's ow
 ## Both panels hang their install tags on HEAD_END
 Both providers render `filament.progressive-web-app` through `PanelsRenderHook::HEAD_END`. The platform panel renders it on every page. `TenantPanelProvider::progressiveWebApp()` renders nothing until `Filament::getTenant()` is known, for the same reason as `brandName()`: the sign-in page has no tenant. Both also render `filament.number-inputs` there on every page, sign-in included. See `.ai/rules/filament.md`.
 
+## Avatars are drawn locally, never fetched
+Both panels set `->defaultAvatarProvider(InitialsAvatarProvider::class)` (`app/Filament/AvatarProviders/`). Filament's default loads the picture from `ui-avatars.com`, which `AddSecurityHeaders`' CSP refuses (`img-src` allows only the app, `data:` and `blob:`), so every user menu drew a broken image; it would also send each signed-in name to a third party. The provider returns the user's initials as an SVG `data:` URI. Do not loosen `img-src` to bring an external avatar back.
+
 ## A failed panel request is a toast, drawn in the browser
 Both providers render `filament.request-failure` on `PanelsRenderHook::BODY_END`. It hooks `Livewire.interceptRequest()` and, for any failed request except a 419 (Livewire keeps its own "page expired" prompt), cancels Livewire's modal of the raw error page and shows a toast. The toast is plain DOM on purpose: **never** switch it to `FilamentNotification().send()`, which delivers through a Livewire request. With the server failing, that request fails too and raises another toast, in a loop. Whole-page errors are `resources/views/errors/minimal.blade.php`, which every Laravel error view (404, 419, 500, 503, ...) extends; it is styled inline so it renders even when the built assets are what broke. Tests: `tests/Feature/ServerErrorDisplayTest.php`.
 
