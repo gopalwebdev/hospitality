@@ -21,7 +21,7 @@ CreateTenant does not return to the list. A tenant with nobody on its roster can
 UsersRelationManager hangs the roster under the tenant's own record, read-only: an account is platform-wide, so creating, moving and deleting one belong to the Users resource, and roster membership itself is changed from the tenant's own panel.
 
 ## The tenant pages are Filament's own UI and nothing else
-Standing instruction from the project owner: the platform panel's pages are built from Filament's own components only — no stylesheet, render hook or Blade partial of our own. A scoped "Material" restyle (notched labels on the field border, tonal section avatars, chips, an avatar in the heading) was built for these pages and **deleted** on that instruction. Do not bring it back; get the effect from a Filament component, or leave it. (The language switcher, `number-inputs` and the brand view predate this and stay.)
+Standing instruction from the project owner: the platform panel's pages are built from Filament's own components only — no stylesheet, render hook or Blade partial of our own. A scoped "Material" restyle (notched labels on the field border, tonal section avatars, chips, an avatar in the heading) was built for these pages and **deleted** on that instruction. Do not bring it back; get the effect from a Filament component, or leave it. (The language switcher, `number-inputs`, `table-search` and the brand view are the exceptions, each panel-wide.)
 
 What the pages do with Filament alone, and the traps in it:
 - **Type is a select, not `ToggleButtons`.** It used to be three grouped buttons over a fixed enum; now that types are rows anyone on the product team can add, a list that grows belongs in a select.

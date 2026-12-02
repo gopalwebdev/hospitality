@@ -107,6 +107,11 @@ class TenantPanelProvider extends PanelProvider
                 PanelsRenderHook::HEAD_END,
                 fn (): View => view('filament.number-inputs'),
             )
+            // Every table's search box, wider than Filament draws it.
+            ->renderHook(
+                PanelsRenderHook::HEAD_END,
+                fn (): View => view('filament.table-search'),
+            )
             // A request that fails on the server shows a notification rather
             // than the raw error page in a modal.
             ->renderHook(

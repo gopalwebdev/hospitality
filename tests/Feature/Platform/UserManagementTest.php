@@ -559,6 +559,31 @@ it('pins save and cancel to the foot of every product team page, at its right ed
         ->and($page->getFormActionsAlignment())->toBe(Alignment::End);
 });
 
+it('shows an account\'s status and settled details beside its form', function (): void {
+    $tenant = Tenant::factory()->create(['name' => 'Seaview Residency']);
+    $staff = User::factory()->ofTenant($tenant)->create(['email_verified_at' => null]);
+    enterProductTeamPanel();
+
+    Livewire::test(EditUser::class, ['record' => $staff->id])
+        ->assertFormFieldExists('is_active')
+        ->assertSee('Belongs to')
+        ->assertSee('Seaview Residency')
+        ->assertSee('First signed in')
+        ->assertSee('Never');
+});
+
+it('finds the product team by filter rather than a column of its own', function (): void {
+    $admin = User::factory()->admin()->create();
+    $staff = User::factory()->ofTenant(Tenant::factory()->create())->create();
+    enterProductTeamPanel();
+
+    Livewire::test(ListUsers::class)
+        ->assertTableColumnDoesNotExist('is_admin')
+        ->filterTable('is_admin', true)
+        ->assertCanSeeTableRecords([$admin])
+        ->assertCanNotSeeTableRecords([$staff]);
+});
+
 it('blocks an account from its edit page', function (): void {
     $staff = User::factory()->ofTenant(Tenant::factory()->create())->create();
     enterProductTeamPanel();

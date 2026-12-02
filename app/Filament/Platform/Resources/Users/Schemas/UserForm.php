@@ -11,6 +11,7 @@ use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
@@ -22,8 +23,8 @@ class UserForm
 {
     /**
      * Where an account belongs is chosen once, while creating it, so only the
-     * create form asks: the edit form is the account and its roles, and its
-     * page's summary line says where it belongs.
+     * create form asks it, in the aside. The edit form's aside is the
+     * account's status and what is settled about it, read-only.
      *
      * @param  list<Component>  $extraMain  sections a page adds under the main column
      */
@@ -35,11 +36,81 @@ class UserForm
             ...$extraMain,
         ];
 
+        $aside = $schema->getOperation() === 'create'
+            ? [self::belongsToSection()]
+            : [self::statusSection(), self::detailsSection()];
+
         return $schema
             ->columns(1)
-            ->components($schema->getOperation() === 'create'
-                ? [RecordLayout::make(main: $main, aside: [self::belongsToSection()])]
-                : $main);
+            ->components([RecordLayout::make(main: $main, aside: $aside)]);
+    }
+
+    /**
+     * Whether the account may sign in, beside the account it governs.
+     */
+    private static function statusSection(): Section
+    {
+        return Section::make('Status')
+            ->icon(Heroicon::OutlinedSignal)
+            ->compact()
+            ->schema([
+                // Blocking stops the account signing in and ends a session
+                // already open. Nobody blocks themselves; that is the one
+                // block with nobody left to lift it.
+                Toggle::make('is_active')
+                    ->label('Active')
+                    ->onIcon(Heroicon::Check)
+                    ->offIcon(Heroicon::NoSymbol)
+                    ->onColor('success')
+                    ->offColor('danger')
+                    ->disabled(fn (?User $record): bool => self::isSignedInUser($record))
+                    ->dehydrated(fn (?User $record): bool => ! self::isSignedInUser($record))
+                    ->hintIcon(
+                        fn (?User $record): ?Heroicon => self::isSignedInUser($record) ? Heroicon::OutlinedLockClosed : null,
+                        tooltip: 'You cannot block your own account.',
+                    ),
+            ]);
+    }
+
+    /**
+     * What is settled about the account, read-only: where it belongs, which
+     * was chosen when it was opened (.ai/rules/users.md), and its history.
+     */
+    private static function detailsSection(): Section
+    {
+        return Section::make('Details')
+            ->icon(Heroicon::OutlinedInformationCircle)
+            ->compact()
+            ->schema([
+                TextEntry::make('belongs_to')
+                    ->label('Belongs to')
+                    ->state(fn (User $record): string => match (true) {
+                        $record->isAdmin() => 'Product team',
+                        $record->tenant_id !== null => $record->loadMissing('tenant')->tenant?->name ?? 'A tenant',
+                        default => 'No tenant',
+                    })
+                    ->badge()
+                    ->color(fn (User $record): string => $record->isAdmin() ? 'primary' : 'gray')
+                    ->icon(fn (User $record): Heroicon => $record->isAdmin() ? Heroicon::OutlinedShieldCheck : Heroicon::OutlinedBuildingStorefront),
+
+                // Set by the first code they use, so this is their first sign-in.
+                TextEntry::make('email_verified_at')
+                    ->label('First signed in')
+                    ->dateTime()
+                    ->placeholder('Never'),
+
+                TextEntry::make('created_at')
+                    ->label('Account created')
+                    ->dateTime(),
+            ]);
+    }
+
+    /**
+     * Whether this is the account of whoever is looking at the form.
+     */
+    private static function isSignedInUser(?User $record): bool
+    {
+        return $record instanceof User && Filament::auth()->user()?->is($record) === true;
     }
 
     private static function accountSection(): Section
@@ -63,22 +134,6 @@ class UserForm
                     ->unique(User::class, 'email', ignoreRecord: true)
                     ->prefixIcon(Heroicon::OutlinedEnvelope),
 
-                // Blocking stops the account signing in and ends a session
-                // already open. Nobody blocks themselves; that is the one
-                // block with nobody left to lift it.
-                Toggle::make('is_active')
-                    ->label('Active')
-                    ->onIcon(Heroicon::Check)
-                    ->offIcon(Heroicon::NoSymbol)
-                    ->onColor('success')
-                    ->offColor('danger')
-                    ->visibleOn('edit')
-                    ->disabled(fn (?User $record): bool => $record instanceof User && Filament::auth()->user()?->is($record) === true)
-                    ->dehydrated(fn (?User $record): bool => ! ($record instanceof User && Filament::auth()->user()?->is($record) === true))
-                    ->hintIcon(
-                        fn (?User $record): ?Heroicon => $record instanceof User && Filament::auth()->user()?->is($record) === true ? Heroicon::OutlinedLockClosed : null,
-                        tooltip: 'You cannot block your own account.',
-                    ),
             ]);
     }
 

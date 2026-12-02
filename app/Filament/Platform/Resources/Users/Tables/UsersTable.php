@@ -42,14 +42,8 @@ class UsersTable
                     ->placeholder('Product team')
                     ->sortable(),
 
-                IconColumn::make('is_admin')
-                    ->label('The product team')
-                    ->boolean()
-                    ->trueIcon(Heroicon::OutlinedShieldCheck)
-                    ->falseIcon(Heroicon::OutlinedMinusSmall)
-                    ->sortable()
-                    ->tooltip('The product team hold every permission on every tenant.'),
-
+                // No product team column: the Tenant column already reads
+                // "Product team" for them, and the filter below narrows to it.
                 IconColumn::make('is_active')
                     ->label('Active')
                     ->boolean()
@@ -95,7 +89,7 @@ class UsersTable
                     ->label('Active'),
 
                 TernaryFilter::make('is_admin')
-                    ->label('Holds product team access'),
+                    ->label('Product team'),
 
                 SelectFilter::make('roles')
                     ->label('Role')
