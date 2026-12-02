@@ -25,6 +25,7 @@ class UserFactory extends Factory
             'email_verified_at' => now(),
             'tenant_id' => null,
             'is_admin' => false,
+            'is_active' => true,
             'remember_token' => Str::random(10),
         ];
     }
@@ -36,6 +37,16 @@ class UserFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'is_admin' => true,
+        ]);
+    }
+
+    /**
+     * A blocked account: no sign-in code and no panel.
+     */
+    public function blocked(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'is_active' => false,
         ]);
     }
 

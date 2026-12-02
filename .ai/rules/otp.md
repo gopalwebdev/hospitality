@@ -1,6 +1,8 @@
 ---
 paths:
   - 'app/Actions/OneTimePasswords/**'
+  - 'app/Filament/Auth/**'
+  - 'app/Filament/*/Auth/**'
 ---
 
 # Otp
@@ -20,6 +22,11 @@ Only a bcrypt hash of the code is stored. Issuing a new code retires any outstan
 `requestCode()` refuses an address with no usable account, with a validation error, before any code is issued. This is a knowing trade: it tells an attacker which addresses are real, and it is accepted because these are two small internal panels where the UX of "there is no account for that email address" beats silence.
 
 Do not "fix" this back to a uniform response without asking. If this ever fronts public sign-up, revisit it.
+
+## A code goes only to an active account of the panel it is asked from
+Before any code is issued, `OtpLogin::issueCode()` checks three things, in this order: the address has an account; that account may use **this** panel (`mayUseThisPanel()`); it is not blocked (`users.is_active`). The first two failing read the same — "There is no account for that email address" — and a blocked account is told it is blocked. `findUser()`, which signs in, asks all three again.
+
+On a tenant's subdomain the panel is narrowed to **that tenant**: `Tenant\Auth\Login` takes the subdomain's `{tenant}` in `mount()` (Livewire passes route parameters by name; tests pass `['tenant' => 't1']`) into a `#[Locked]` `tenantId`, and only an account on that tenant's roster — or the product team, who open every tenant's panel from the platform's "Open dashboard" — is sent a code. Before this, an account of any tenant was sent a code on every subdomain and only refused after signing in.
 
 ## No limits and no waiting on asking for a code
 On the project owner's instruction, nothing on the sign-in page — or on the code that confirms a new account (`CreateUser`) — is rate limited or makes anyone wait. `ThrottleOneTimePasswordRequests`, `OtpRequestOutcome`, the `otp.max_sends` / `resend_cooldown` / `send_window` settings, Filament's own `rateLimit(5)` on the login page, the resend countdown and every "Hold on" message were all removed. "Resend code" is always offered on step two and each new code retires the last. Do not bring back a cooldown, a per-address allowance or a countdown without asking.

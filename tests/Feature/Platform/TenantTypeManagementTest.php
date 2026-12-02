@@ -3,7 +3,9 @@
 use App\Enums\LocationKind;
 use App\Enums\Role;
 use App\Filament\AvatarProviders\InitialsAvatarProvider;
-use App\Filament\Platform\Resources\TenantTypes\Pages\ManageTenantTypes;
+use App\Filament\Platform\Resources\TenantTypes\Pages\CreateTenantType;
+use App\Filament\Platform\Resources\TenantTypes\Pages\EditTenantType;
+use App\Filament\Platform\Resources\TenantTypes\Pages\ListTenantTypes;
 use App\Filament\Platform\Resources\TenantTypes\TenantTypeResource;
 use App\Models\Tenant;
 use App\Models\TenantType;
@@ -53,13 +55,14 @@ it('serves the tenant types page to the product team', function (): void {
 it('creates a tenant type with the locations it offers', function (): void {
     enterProductTeamPanel();
 
-    Livewire::test(ManageTenantTypes::class)
-        ->callAction('create', [
+    Livewire::test(CreateTenantType::class)
+        ->fillForm([
             'name' => 'Resort',
             'location_kinds' => [LocationKind::Room->value, LocationKind::Area->value],
             'default_location_kind' => LocationKind::Room->value,
         ])
-        ->assertHasNoActionErrors();
+        ->call('create')
+        ->assertHasNoFormErrors();
 
     $type = TenantType::query()->where('name', 'Resort')->sole();
 
@@ -70,43 +73,47 @@ it('creates a tenant type with the locations it offers', function (): void {
 it('requires a name and at least one kind of location', function (): void {
     enterProductTeamPanel();
 
-    Livewire::test(ManageTenantTypes::class)
-        ->callAction('create', ['name' => null, 'location_kinds' => []])
-        ->assertHasActionErrors(['name' => 'required', 'location_kinds' => 'required']);
+    Livewire::test(CreateTenantType::class)
+        ->fillForm(['name' => null, 'location_kinds' => []])
+        ->call('create')
+        ->assertHasFormErrors(['name' => 'required', 'location_kinds' => 'required']);
 });
 
 it('refuses a name another type already has', function (): void {
     TenantType::factory()->hotel()->create();
     enterProductTeamPanel();
 
-    Livewire::test(ManageTenantTypes::class)
-        ->callAction('create', ['name' => 'Hotel', 'location_kinds' => [LocationKind::Room->value]])
-        ->assertHasActionErrors(['name' => 'unique']);
+    Livewire::test(CreateTenantType::class)
+        ->fillForm(['name' => 'Hotel', 'location_kinds' => [LocationKind::Room->value]])
+        ->call('create')
+        ->assertHasFormErrors(['name' => 'unique']);
 });
 
 it('refuses a default the type does not offer', function (): void {
     enterProductTeamPanel();
 
-    Livewire::test(ManageTenantTypes::class)
-        ->callAction('create', [
+    Livewire::test(CreateTenantType::class)
+        ->fillForm([
             'name' => 'Cafe',
             'location_kinds' => [LocationKind::Table->value],
             'default_location_kind' => LocationKind::Room->value,
         ])
-        ->assertHasActionErrors(['default_location_kind']);
+        ->call('create')
+        ->assertHasFormErrors(['default_location_kind']);
 });
 
 it('edits a tenant type', function (): void {
     $type = TenantType::factory()->hotel()->create();
     enterProductTeamPanel();
 
-    Livewire::test(ManageTenantTypes::class)
-        ->callAction(TestAction::make('edit')->table($type), [
+    Livewire::test(EditTenantType::class, ['record' => $type->id])
+        ->fillForm([
             'name' => 'Guest house',
             'location_kinds' => [LocationKind::Room->value],
             'default_location_kind' => null,
         ])
-        ->assertHasNoActionErrors();
+        ->call('save')
+        ->assertHasNoFormErrors();
 
     $type->refresh();
 
@@ -121,7 +128,7 @@ it('shows how many tenants are of each type', function (): void {
     Tenant::factory()->count(2)->ofType($hotel)->create();
     enterProductTeamPanel();
 
-    Livewire::test(ManageTenantTypes::class)
+    Livewire::test(ListTenantTypes::class)
         ->assertTableColumnStateSet('tenants_count', 2, $hotel)
         ->assertTableColumnStateSet('tenants_count', 0, $unused);
 });
@@ -136,11 +143,27 @@ it('shows how many tenants are of each type', function (): void {
 |
 */
 
+it('opens a type on its own page, headed by its name and what it offers', function (): void {
+    $type = TenantType::factory()->hotel()->create();
+    Tenant::factory()->ofType($type)->create();
+    enterProductTeamPanel();
+
+    expect(TenantTypeResource::hasPage('edit'))->toBeTrue();
+
+    $page = componentOf(Livewire::test(EditTenantType::class, ['record' => $type->id]), EditTenantType::class);
+
+    expect($page->getHeading())->toBe('Hotel')
+        ->and($page->getSubheading())->toBe('Room, Area · New locations start as Room · 1 tenant');
+
+    Livewire::test(EditTenantType::class, ['record' => $type->id])
+        ->assertActionHidden('delete');
+});
+
 it('deletes a type no tenant is of', function (): void {
     $type = TenantType::factory()->create();
     enterProductTeamPanel();
 
-    Livewire::test(ManageTenantTypes::class)
+    Livewire::test(ListTenantTypes::class)
         ->callAction(TestAction::make('delete')->table($type));
 
     expect(TenantType::query()->whereKey($type->id)->exists())->toBeFalse();
@@ -156,7 +179,7 @@ it('refuses to delete a type a tenant is of, and says why', function (): void {
     expect(TenantTypeResource::canDelete($type))->toBeFalse()
         ->and($type->undeletableReason())->toBe('1 tenant is this type. Change their type before deleting it.');
 
-    Livewire::test(ManageTenantTypes::class)
+    Livewire::test(ListTenantTypes::class)
         ->assertActionDisabled(TestAction::make('delete')->table($type));
 
     expect(TenantType::query()->whereKey($type->id)->exists())->toBeTrue();

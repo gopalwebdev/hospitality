@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Enums\FilamentPanel;
+use App\Filament\Auth\EditProfile;
 use App\Filament\AvatarProviders\InitialsAvatarProvider;
 use App\Filament\Tenant\Auth\Login;
 use App\Http\Middleware\SetLocale;
@@ -44,6 +45,9 @@ class TenantPanelProvider extends PanelProvider
             ->tenant(Tenant::class, slugAttribute: 'slug')
             ->tenantDomain('{tenant:slug}.'.config()->string('app.domain'))
             ->login(Login::class)
+            // Your own name and email, from the user menu. The email changes only
+            // once a code sent to the new address is entered. See EditProfile.
+            ->profile(EditProfile::class, isSimple: false)
             ->brandName(fn (): string => $this->brandName())
             ->brandLogo(fn (): View => view('filament.brand', [
                 'panel' => FilamentPanel::Tenant,

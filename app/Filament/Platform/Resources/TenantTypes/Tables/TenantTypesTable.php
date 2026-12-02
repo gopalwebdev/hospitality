@@ -7,7 +7,6 @@ use App\Filament\Platform\Resources\TenantTypes\TenantTypeResource;
 use App\Models\TenantType;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Support\Enums\Width;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
@@ -41,9 +40,7 @@ class TenantTypesTable
                     ->sortable(),
             ])
             ->recordActions([
-                // Three fields: a modal sized to them, not to the screen.
-                EditAction::make()
-                    ->modalWidth(Width::Large),
+                EditAction::make(),
 
                 // Disabled while any tenant is of this type; the tooltip on the
                 // disabled button says why rather than leaving a gap.

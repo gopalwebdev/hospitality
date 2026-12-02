@@ -2,7 +2,10 @@
 
 namespace App\Filament\Platform\Resources\TenantTypes;
 
-use App\Filament\Platform\Resources\TenantTypes\Pages\ManageTenantTypes;
+use App\Enums\LocationKind;
+use App\Filament\Platform\Resources\TenantTypes\Pages\CreateTenantType;
+use App\Filament\Platform\Resources\TenantTypes\Pages\EditTenantType;
+use App\Filament\Platform\Resources\TenantTypes\Pages\ListTenantTypes;
 use App\Filament\Platform\Resources\TenantTypes\Schemas\TenantTypeForm;
 use App\Filament\Platform\Resources\TenantTypes\Tables\TenantTypesTable;
 use App\Models\TenantType;
@@ -11,11 +14,13 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 /**
- * The kinds of business a tenant can be, edited in a modal on one page.
+ * The kinds of business a tenant can be, with a list, a create page and an
+ * edit page like every other product team resource.
  *
  * A type in use may not be deleted. That guard is here rather than in
  * TenantTypePolicy because Gate::before answers for an admin before any policy
@@ -60,10 +65,42 @@ class TenantTypeResource extends Resource
         return (! $record instanceof TenantType || $record->undeletableReason() === null) && parent::canDelete($record);
     }
 
+    /**
+     * The edit page's record carries how many tenants are of it: its summary
+     * line and its delete button both ask.
+     *
+     * @return Builder<TenantType>
+     */
+    public static function getRecordRouteBindingEloquentQuery(): Builder
+    {
+        return parent::getRecordRouteBindingEloquentQuery()->withCount('tenants');
+    }
+
+    /**
+     * The line under a type's name: what locations it offers, what a new one
+     * starts as, and how many tenants are of it.
+     */
+    public static function recordSummary(Model $record): string
+    {
+        if (! $record instanceof TenantType) {
+            return '';
+        }
+
+        $tenants = $record->tenants_count ?? $record->tenants()->count();
+
+        return implode(' · ', [
+            $record->location_kinds->map(fn (LocationKind $kind): string => $kind->label())->join(', '),
+            'New locations start as '.($record->default_location_kind?->label() ?? 'whatever is picked'),
+            sprintf('%d %s', $tenants, $tenants === 1 ? 'tenant' : 'tenants'),
+        ]);
+    }
+
     public static function getPages(): array
     {
         return [
-            'index' => ManageTenantTypes::route('/'),
+            'index' => ListTenantTypes::route('/'),
+            'create' => CreateTenantType::route('/create'),
+            'edit' => EditTenantType::route('/{record}/edit'),
         ];
     }
 }

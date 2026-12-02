@@ -2,6 +2,8 @@
 
 namespace App\Filament\Concerns;
 
+use Illuminate\Contracts\Support\Htmlable;
+
 /**
  * An edit or view page headed by the record itself, with a one-line summary.
  *
@@ -17,7 +19,7 @@ trait HeadsPageWithRecord
         return $this->getRecordTitle();
     }
 
-    public function getSubheading(): ?string
+    public function getSubheading(): string|Htmlable|null
     {
         $resource = static::getResource();
 
@@ -25,6 +27,6 @@ trait HeadsPageWithRecord
             return null;
         }
 
-        return once(fn (): string => $resource::recordSummary($this->getRecord()));
+        return once(fn (): string|Htmlable => $resource::recordSummary($this->getRecord()));
     }
 }

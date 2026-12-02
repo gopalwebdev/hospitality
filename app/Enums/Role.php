@@ -24,6 +24,18 @@ enum Role: string
     case Guest = 'guest';
 
     /**
+     * The colour of this role's badge wherever accounts are listed.
+     */
+    public function color(): string
+    {
+        return match ($this) {
+            self::Owner => 'primary',
+            self::Staff => 'info',
+            self::Guest => 'gray',
+        };
+    }
+
+    /**
      * Who holds this role, in a line, shown beside it wherever a role is picked.
      */
     public function description(): string

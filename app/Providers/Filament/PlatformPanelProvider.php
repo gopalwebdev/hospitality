@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Enums\FilamentPanel;
+use App\Filament\Auth\EditProfile;
 use App\Filament\AvatarProviders\InitialsAvatarProvider;
 use App\Filament\PanelConventions;
 use App\Filament\Platform\Auth\Login;
@@ -45,6 +46,9 @@ class PlatformPanelProvider extends PanelProvider
             ->path(FilamentPanel::Platform->path())
             ->domain(config()->string('app.domain'))
             ->login(Login::class)
+            // Your own name and email, from the user menu. The email changes only
+            // once a code sent to the new address is entered. See EditProfile.
+            ->profile(EditProfile::class, isSimple: false)
             ->brandName(FilamentPanel::Platform->brandName())
             ->brandLogo(fn (): View => view('filament.brand', ['panel' => FilamentPanel::Platform]))
             ->brandLogoHeight('2rem')

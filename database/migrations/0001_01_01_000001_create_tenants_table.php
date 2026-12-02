@@ -24,6 +24,8 @@ return new class extends Migration
             $table->string('phone', CountryCallingCode::longestMobileNumberLength());
             $table->string('secondary_phone_country_code', 4)->nullable();
             $table->string('secondary_phone', CountryCallingCode::longestMobileNumberLength())->nullable();
+            // A landline, typed as it is dialled ("044 2345 6789"), so free text.
+            $table->string('telephone', 32)->nullable();
             $table->boolean('is_active')->default(true);
             $table->smallInteger('max_owners')->default(config('tenants.default_max_owners'));
             $table->smallInteger('max_staff')->default(config('tenants.default_max_staff'));

@@ -14,8 +14,10 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
 
 class TenantResource extends Resource
 {
@@ -62,20 +64,27 @@ class TenantResource extends Resource
     }
 
     /**
-     * The line under a tenant's name: where it is served, what kind of
-     * business it is, and whether its storefront is up.
+     * The line under a tenant's name: where it is served — a link to the site,
+     * opening in a new tab — what kind of business it is, and whether its
+     * storefront is up.
      */
-    public static function recordSummary(Model $record): string
+    public static function recordSummary(Model $record): string|Htmlable
     {
         if (! $record instanceof Tenant) {
             return '';
         }
 
-        return implode(' · ', array_filter([
-            $record->slug.'.'.config()->string('app.domain'),
-            $record->resolvedTenantType()?->name,
+        $site = sprintf(
+            '<a href="%s" target="_blank" rel="noopener" style="text-decoration: underline; text-underline-offset: 3px">%s</a>',
+            e($record->storefrontUrl()),
+            e($record->slug.'.'.config()->string('app.domain')),
+        );
+
+        return new HtmlString(implode(' · ', array_filter([
+            $site,
+            e((string) $record->resolvedTenantType()?->name),
             $record->is_active ? 'Open for business' : 'Storefront offline',
-        ]));
+        ])));
     }
 
     public static function getPages(): array

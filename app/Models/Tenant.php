@@ -35,6 +35,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property string $phone
  * @property CountryCallingCode|null $secondary_phone_country_code
  * @property string|null $secondary_phone
+ * @property string|null $telephone a landline, as it is dialled
  * @property bool $is_active
  * @property int $max_owners
  * @property int $max_staff
@@ -42,7 +43,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property CarbonImmutable|null $updated_at
  * @property-read TenantType|null $tenantType
  */
-#[Fillable(['slug', 'name', 'tenant_type_id', 'address', 'pincode', 'email', 'phone_country_code', 'phone', 'secondary_phone_country_code', 'secondary_phone', 'is_active', 'max_owners', 'max_staff'])]
+#[Fillable(['slug', 'name', 'tenant_type_id', 'address', 'pincode', 'email', 'phone_country_code', 'phone', 'secondary_phone_country_code', 'secondary_phone', 'telephone', 'is_active', 'max_owners', 'max_staff'])]
 #[RouteKey('slug')]
 class Tenant extends Model
 {
@@ -298,6 +299,14 @@ class Tenant extends Model
     /**
      * /login on this tenant's subdomain, which leads into its panel.
      */
+    /**
+     * The guest site on this tenant's subdomain.
+     */
+    public function storefrontUrl(): string
+    {
+        return route('guest.home', ['tenant' => $this->slug]);
+    }
+
     public function signInUrl(): string
     {
         return route('tenant.login', ['tenant' => $this->slug]);

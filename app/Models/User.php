@@ -28,13 +28,14 @@ use Spatie\Permission\Traits\HasRoles;
  * @property string $name
  * @property string $email
  * @property CarbonImmutable|null $email_verified_at
+ * @property bool $is_active false when the account is blocked
  * @property int|null $tenant_id
  * @property bool $is_admin
  * @property string|null $remember_token
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['name', 'email', 'tenant_id', 'is_admin'])]
+#[Fillable(['name', 'email', 'tenant_id', 'is_admin', 'is_active'])]
 #[Hidden(['remember_token'])]
 #[ObservedBy([UserObserver::class])]
 class User extends Authenticatable implements FilamentUser, HasTenants
@@ -121,8 +122,16 @@ class User extends Authenticatable implements FilamentUser, HasTenants
         return $this->tenant_id === null;
     }
 
+    /**
+     * A blocked account opens no panel, so blocking it also ends a session
+     * already signed in.
+     */
     public function canAccessPanel(Panel $panel): bool
     {
+        if (! $this->is_active) {
+            return false;
+        }
+
         return match (FilamentPanel::tryFrom($panel->getId())) {
             FilamentPanel::Platform => $this->isAdmin(),
             FilamentPanel::Tenant => $this->isAdmin() || $this->tenants()->exists(),
@@ -165,6 +174,7 @@ class User extends Authenticatable implements FilamentUser, HasTenants
             'email_verified_at' => 'datetime',
             'tenant_id' => 'integer',
             'is_admin' => 'boolean',
+            'is_active' => 'boolean',
         ];
     }
 }

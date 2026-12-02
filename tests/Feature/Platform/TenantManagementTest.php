@@ -13,7 +13,6 @@ use App\Models\Tenant;
 use App\Models\TenantType;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Filament\Support\Icons\Heroicon;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -438,8 +437,8 @@ it('deletes a tenant', function (): void {
     $tenant = Tenant::factory()->create();
     enterProductTeamPanel();
 
-    Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
-        ->callAction('delete');
+    Livewire::test(ListTenants::class)
+        ->callTableAction('delete', $tenant);
 
     expect(Tenant::query()->whereKey($tenant->id)->exists())->toBeFalse();
 });
@@ -580,22 +579,59 @@ it('names the tenant it is editing, with where it is served and what state it is
     $page = componentOf(Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()]), EditTenant::class);
 
     expect($page->getHeading())->toBe('Seaview Residency')
-        ->and($page->getSubheading())->toBe('seaview.'.config()->string('app.domain').' · Hotel · '.$state);
+        ->and(strip_tags((string) $page->getSubheading()))->toBe('seaview.'.config()->string('app.domain').' · Hotel · '.$state);
 })->with([
     'open' => [true, 'Open for business'],
     'switched off' => [false, 'Storefront offline'],
 ]);
 
-it('offers opening the dashboard and deleting as icon buttons on the tenant page', function (): void {
+it('keeps an optional telephone for the tenant', function (): void {
     $tenant = Tenant::factory()->create();
     enterProductTeamPanel();
 
-    // An icon button with no icon draws nothing at all: DeleteAction carries
-    // none of its own, so this pins the one given here.
     Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
-        ->assertActionHasIcon('delete', Heroicon::OutlinedTrash)
-        ->assertActionHasIcon('openDashboard', Heroicon::OutlinedArrowTopRightOnSquare)
-        ->assertActionHasUrl('openDashboard', $tenant->signInUrl());
+        ->fillForm(['telephone' => '044 2345 6789'])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($tenant->refresh()->telephone)->toBe('044 2345 6789');
+
+    Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
+        ->fillForm(['telephone' => null])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($tenant->refresh()->telephone)->toBeNull();
+});
+
+it('shows each roster member\'s role, status, first sign-in and when they were added', function (): void {
+    $tenant = Tenant::factory()->create();
+    $blocked = User::factory()->ofTenant($tenant)->blocked()->create(['email_verified_at' => null]);
+    enterProductTeamPanel();
+
+    Livewire::test(UsersRelationManager::class, ['ownerRecord' => $tenant, 'pageClass' => EditTenant::class])
+        ->assertTableColumnExists('roles.name')
+        ->assertTableColumnFormattedStateSet('is_active', 'Blocked', $blocked)
+        ->assertTableColumnExists('email_verified_at')
+        ->assertTableColumnExists('created_at')
+        ->assertTableColumnDoesNotExist('tenant_id');
+});
+
+it('keeps the tenant page free of header buttons, linking the site from its summary', function (): void {
+    $tenant = Tenant::factory()->create(['slug' => 'seaview']);
+    enterProductTeamPanel();
+
+    // Opening the dashboard and deleting live on the tenant's row instead.
+    $page = Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()])
+        ->assertActionDoesNotExist('delete')
+        ->assertActionDoesNotExist('openDashboard');
+
+    expect((string) componentOf($page, EditTenant::class)->getSubheading())
+        ->toContain('href="'.$tenant->storefrontUrl().'" target="_blank"');
+
+    Livewire::test(ListTenants::class)
+        ->assertTableActionHasUrl('openPanel', $tenant->signInUrl(), $tenant)
+        ->assertTableActionVisible('delete', $tenant);
 });
 
 it('shows a roster member\'s email under their name and finds them by it', function (): void {

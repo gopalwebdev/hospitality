@@ -50,6 +50,12 @@ class UsersTable
                     ->sortable()
                     ->tooltip('The product team hold every permission on every tenant.'),
 
+                IconColumn::make('is_active')
+                    ->label('Active')
+                    ->boolean()
+                    ->trueIcon(Heroicon::OutlinedCheckCircle)
+                    ->falseIcon(Heroicon::OutlinedNoSymbol)
+                    ->sortable(),
                 TextColumn::make('roles.name')
                     ->label('Roles')
                     ->badge()
@@ -84,6 +90,9 @@ class UsersTable
                     ->relationship('tenant', 'name')
                     ->searchable()
                     ->preload(),
+
+                TernaryFilter::make('is_active')
+                    ->label('Active'),
 
                 TernaryFilter::make('is_admin')
                     ->label('Holds product team access'),

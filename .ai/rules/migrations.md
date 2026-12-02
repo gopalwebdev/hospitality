@@ -56,6 +56,8 @@ What that costs, and where the cost is paid: nothing at a call site says "this i
 One exception to the plain name: `orders.charges_total`, because `Order::charges()` is already a relation.
 
 ## A phone number is two columns: calling code and national number
+`tenants.telephone` and `tenant_settings.landline_phone` are the exception: a landline is typed the way it is dialled ("044 2345 6789"), so it is one nullable free-text column of 32.
+
 Never one free-text string. The calling code goes in its own column cast to App\Enums\CountryCallingCode (backing values carry the plus, '+91', which keeps them strings when used as array keys), and the national number goes in a column of its own holding digits only — ten of them for India. Size number columns to CountryCallingCode::longestMobileNumberLength(). Tenant::dialablePhone() puts the two halves back together for display; nothing else should concatenate them by hand. See tenants.phone_country_code/phone for the shape.
 
 ## A translated column is jsonb

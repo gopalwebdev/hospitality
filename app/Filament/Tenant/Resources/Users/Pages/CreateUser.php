@@ -9,6 +9,7 @@ use App\Models\Tenant;
 use Filament\Facades\Filament;
 use Filament\Resources\Pages\CreateRecord;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Validation\ValidationException;
 use LogicException;
 
 class CreateUser extends CreateRecord
@@ -17,7 +18,8 @@ class CreateUser extends CreateRecord
     protected static string $resource = UserResource::class;
 
     /**
-     * Join this tenant, on an existing account where there is one.
+     * Open an account on this tenant. An address that already has an account
+     * anywhere is refused: one email belongs to one tenant only.
      *
      * @param  array<string, mixed>  $data
      */
@@ -27,11 +29,19 @@ class CreateUser extends CreateRecord
 
         throw_unless($tenant instanceof Tenant, LogicException::class, 'Adding a user requires a tenant.');
 
-        return app(AddUserToTenant::class)(
-            $tenant,
-            FormData::text($data, 'name') ?? '',
-            FormData::text($data, 'email') ?? '',
-            FormData::strings($data, 'roles'),
-        );
+        try {
+            return app(AddUserToTenant::class)(
+                $tenant,
+                FormData::text($data, 'name') ?? '',
+                FormData::text($data, 'email') ?? '',
+                FormData::strings($data, 'roles'),
+            );
+        } catch (ValidationException $exception) {
+            // The action names the field by its own key; the form keeps it
+            // under data.
+            throw ValidationException::withMessages(collect($exception->errors())
+                ->mapWithKeys(fn (array $messages, string $key): array => [str_starts_with($key, 'data.') ? $key : 'data.'.$key => $messages])
+                ->all());
+        }
     }
 }

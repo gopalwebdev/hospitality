@@ -188,12 +188,18 @@ abstract class OtpLogin extends BaseLogin
      */
     protected function issueCode(string $email): ?string
     {
-        $user = $this->findUser($email);
+        $user = User::query()->withEmail($email)->first();
 
         // The page says so rather than pretending a code is on its way. A
         // knowing trade for two small internal panels: see .ai/rules/otp.md.
-        if (! $user instanceof User) {
+        // An account that exists but may not use this page — another
+        // tenant's, on this tenant's subdomain — reads the same as none.
+        if (! $user instanceof User || ! $this->mayUseThisPanel($user)) {
             return 'There is no account for that email address.';
+        }
+
+        if (! $user->is_active) {
+            return 'This account is blocked. Ask whoever runs it to unblock it.';
         }
 
         try {
@@ -210,15 +216,34 @@ abstract class OtpLogin extends BaseLogin
     /**
      * The account behind an address, if it may sign in to this panel.
      */
+    /**
+     * The account a code may go to, or sign in with: it exists, it is not
+     * blocked, and it may use this panel.
+     */
     protected function findUser(string $email): ?User
     {
         $user = User::query()->withEmail($email)->first();
 
-        if (! ($user instanceof User) || ! $this->isUserAllowedToAccessPanel($user)) {
+        if (! ($user instanceof User) || ! $user->is_active || ! $this->mayUseThisPanel($user)) {
             return null;
         }
 
         return $user;
+    }
+
+    /**
+     * Whether this account belongs on this panel's sign-in page, blocked or not.
+     *
+     * The panel's own access check, minus the block, so a blocked account is
+     * told it is blocked rather than that it does not exist. A tenant's page
+     * narrows this to that tenant's roster (Tenant\Auth\Login).
+     */
+    protected function mayUseThisPanel(User $user): bool
+    {
+        return match ($this->panel()) {
+            FilamentPanel::Platform => $user->isAdmin(),
+            FilamentPanel::Tenant => $user->isAdmin() || $user->tenants()->exists(),
+        };
     }
 
     public function form(Schema $schema): Schema

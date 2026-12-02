@@ -119,8 +119,16 @@ class TenantForm
                     ->label('Email')
                     ->email()
                     ->maxLength(255)
-                    ->prefixIcon(Heroicon::OutlinedEnvelope)
-                    ->columnSpanFull(),
+                    ->prefixIcon(Heroicon::OutlinedEnvelope),
+
+                // A landline, typed as it is dialled, so free text rather than
+                // a code and a number.
+                TextInput::make('telephone')
+                    ->label('Telephone')
+                    ->tel()
+                    ->maxLength(32)
+                    ->placeholder('044 2345 6789')
+                    ->prefixIcon(Heroicon::OutlinedPhoneArrowUpRight),
 
                 self::phone('phone', 'phone_country_code', 'Mobile number', isRequired: true),
                 self::phone('secondary_phone', 'secondary_phone_country_code', 'Secondary mobile number', isRequired: false),

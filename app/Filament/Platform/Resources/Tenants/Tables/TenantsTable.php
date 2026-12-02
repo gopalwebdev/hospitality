@@ -29,15 +29,23 @@ class TenantsTable
                     ->badge()
                     ->placeholder('No type')
                     ->sortable(),
+                // Opens the tenant's site in a new tab.
                 TextColumn::make('slug')
                     ->label('Subdomain')
-                    ->searchable(),
+                    ->searchable()
+                    ->url(fn (Tenant $record): string => $record->storefrontUrl())
+                    ->openUrlInNewTab()
+                    ->icon(Heroicon::OutlinedArrowTopRightOnSquare)
+                    ->iconPosition('after'),
                 TextColumn::make('phone')
                     ->label('Mobile')
                     ->state(fn (Tenant $record): string => $record->dialablePhone())
                     ->searchable(),
                 TextColumn::make('email')
                     ->searchable()
+                    ->placeholder('None')
+                    ->toggleable(isToggledHiddenByDefault: true),
+                TextColumn::make('telephone')
                     ->placeholder('None')
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('secondary_phone')

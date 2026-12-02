@@ -10,6 +10,7 @@ use Filament\Facades\Filament;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
+use Filament\Forms\Components\ToggleButtons;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Text;
@@ -20,26 +21,25 @@ use Filament\Support\Icons\Heroicon;
 class UserForm
 {
     /**
+     * Where an account belongs is chosen once, while creating it, so only the
+     * create form asks: the edit form is the account and its roles, and its
+     * page's summary line says where it belongs.
+     *
      * @param  list<Component>  $extraMain  sections a page adds under the main column
      */
     public static function configure(Schema $schema, array $extraMain = []): Schema
     {
-        // Who the account is and what it may do in the main column; where it
-        // belongs, which is settled when it is opened, in the aside.
+        $main = [
+            self::accountSection(),
+            self::rolesSection(),
+            ...$extraMain,
+        ];
+
         return $schema
             ->columns(1)
-            ->components([
-                RecordLayout::make(
-                    main: [
-                        self::accountSection(),
-                        self::rolesSection(),
-                        ...$extraMain,
-                    ],
-                    aside: [
-                        self::belongsToSection(),
-                    ],
-                ),
-            ]);
+            ->components($schema->getOperation() === 'create'
+                ? [RecordLayout::make(main: $main, aside: [self::belongsToSection()])]
+                : $main);
     }
 
     private static function accountSection(): Section
@@ -54,8 +54,7 @@ class UserForm
                     ->maxLength(255)
                     ->prefixIcon(Heroicon::OutlinedUser),
 
-                // Accounts carry no password: sign-in codes are
-                // emailed here.
+                // Accounts carry no password: sign-in codes are emailed here.
                 TextInput::make('email')
                     ->label('Email address')
                     ->email()
@@ -63,62 +62,67 @@ class UserForm
                     ->maxLength(255)
                     ->unique(User::class, 'email', ignoreRecord: true)
                     ->prefixIcon(Heroicon::OutlinedEnvelope),
+
+                // Blocking stops the account signing in and ends a session
+                // already open. Nobody blocks themselves; that is the one
+                // block with nobody left to lift it.
+                Toggle::make('is_active')
+                    ->label('Active')
+                    ->onIcon(Heroicon::Check)
+                    ->offIcon(Heroicon::NoSymbol)
+                    ->onColor('success')
+                    ->offColor('danger')
+                    ->visibleOn('edit')
+                    ->disabled(fn (?User $record): bool => $record instanceof User && Filament::auth()->user()?->is($record) === true)
+                    ->dehydrated(fn (?User $record): bool => ! ($record instanceof User && Filament::auth()->user()?->is($record) === true))
+                    ->hintIcon(
+                        fn (?User $record): ?Heroicon => $record instanceof User && Filament::auth()->user()?->is($record) === true ? Heroicon::OutlinedLockClosed : null,
+                        tooltip: 'You cannot block your own account.',
+                    ),
             ]);
     }
 
+    /**
+     * A tenant's account or the product team's — one choice, made once.
+     *
+     * The product team hold every permission on every tenant, so the two are
+     * never combined: choosing the product team takes the tenant away, and
+     * UserObserver refuses the pair as a backstop. Moving an account later
+     * would carry its roles across tenants, or hand the platform to one
+     * tenant's owner, so the edit form does not offer it at all.
+     */
     private static function belongsToSection(): Section
     {
         return Section::make('Belongs to')
             ->icon(Heroicon::OutlinedBuildingOffice2)
             ->compact()
             ->schema([
-                // Null is what "Product team" means on the users
-                // table. It grants nothing by itself, which is why
-                // the toggle below is a separate answer. Options
-                // rather than ->relationship(): the create page
-                // hands the id to an action that writes the column
-                // and the tenant roster together.
-                //
-                // Where an account belongs is settled when it is
-                // opened. Moving one to another tenant would carry
-                // its roles across with it, and moving one to the
-                // product team would hand the whole platform to a
-                // single tenant's owner — so it is offered once
-                // and read-only after.
+                ToggleButtons::make('is_admin')
+                    ->hiddenLabel()
+                    ->boolean(trueLabel: 'Product team', falseLabel: 'A tenant')
+                    ->icons([
+                        true => Heroicon::OutlinedShieldCheck,
+                        false => Heroicon::OutlinedBuildingStorefront,
+                    ])
+                    ->colors([true => 'primary', false => 'primary'])
+                    ->default(false)
+                    ->grouped()
+                    ->live(),
+
+                // Options rather than ->relationship(): CreateUserAccount writes
+                // the column and the tenant roster together.
                 Select::make('tenant_id')
                     ->label('Tenant')
-                    // once(): asked more than once per request
-                    // while the form is built and validated.
+                    // once(): asked more than once per request while the form
+                    // is built and validated.
                     ->options(fn (): array => once(fn (): array => Tenant::query()
                         ->orderBy('name')
                         ->pluck('name', 'id')
                         ->all()))
                     ->searchable()
-                    ->live()
-                    ->placeholder('None — the platform')
+                    ->required()
                     ->prefixIcon(Heroicon::OutlinedBuildingStorefront)
-                    ->disabled(fn (?User $record): bool => $record instanceof User)
-                    ->dehydrated(fn (?User $record): bool => ! $record instanceof User)
-                    ->hintIcon(
-                        fn (?User $record): ?Heroicon => $record instanceof User ? Heroicon::OutlinedLockClosed : null,
-                        tooltip: 'Settled when the account was opened. An account never moves between tenants.',
-                    ),
-
-                // The product team hold every permission on every
-                // tenant, so it is never combined with a tenant;
-                // UserObserver refuses the pair as a backstop.
-                Toggle::make('is_admin')
-                    ->label('Product team')
-                    ->inline(false)
-                    ->live()
-                    ->disabled(fn (?User $record, Get $get): bool => self::isSignedInUser($record) || filled($get('tenant_id')))
-                    ->dehydrated(fn (?User $record, Get $get): bool => ! self::isSignedInUser($record) && blank($get('tenant_id')))
-                    ->hintIcon(
-                        fn (?User $record, Get $get): ?Heroicon => self::isSignedInUser($record) || filled($get('tenant_id')) ? Heroicon::OutlinedLockClosed : null,
-                        tooltip: fn (?User $record): string => self::isSignedInUser($record)
-                            ? 'You cannot take yourself off the product team.'
-                            : 'An account that belongs to a tenant cannot be on the product team.',
-                    ),
+                    ->visible(fn (Get $get): bool => ! self::choosesProductTeam($get)),
             ]);
     }
 
@@ -128,39 +132,34 @@ class UserForm
             ->icon(Heroicon::OutlinedIdentification)
             ->compact()
             ->schema([
-                // The product team are granted everything by Gate::before,
-                // so a role would add nothing; the section says so rather
-                // than leaving a gap in the page.
+                // The product team are granted everything by Gate::before, so a
+                // role would add nothing; the section says so rather than
+                // leaving a gap in the page.
                 Text::make('The product team hold every permission, so they need no role.')
                     ->color('neutral')
-                    ->visible(fn (Get $get): bool => self::isProductTeam($get)),
+                    ->visible(fn (Get $get, ?User $record): bool => self::isProductTeam($get, $record)),
 
-                // Every role, including any carrying a product team
-                // permission: deciding that is exactly what this panel
-                // is for. A tenant panel is offered a filtered list.
-                // Roles are held per account, not per tenant.
+                // Every role, including any carrying a product team permission:
+                // deciding that is exactly what this panel is for. A tenant
+                // panel is offered a filtered list. Roles are held per account,
+                // not per tenant.
                 RoleFields::roles()
                     ->hiddenLabel()
-                    ->hidden(fn (Get $get): bool => self::isProductTeam($get)),
+                    ->hidden(fn (Get $get, ?User $record): bool => self::isProductTeam($get, $record)),
             ]);
     }
 
     /**
-     * Whether the form describes a product team account, which holds no role.
+     * Whether the account is the product team's: the record says once it
+     * exists, the create form's choice says until then.
      */
-    private static function isProductTeam(Get $get): bool
+    private static function isProductTeam(Get $get, ?User $record): bool
     {
-        return (bool) $get('is_admin') && blank($get('tenant_id'));
+        return $record instanceof User ? $record->isAdmin() : self::choosesProductTeam($get);
     }
 
-    /**
-     * Whether this is the account of whoever is looking at the form.
-     *
-     * Nobody takes their own product team badge off: it is the one change
-     * that can lock the last admin out of the platform.
-     */
-    private static function isSignedInUser(?User $record): bool
+    private static function choosesProductTeam(Get $get): bool
     {
-        return Filament::auth()->user()?->is($record) ?? false;
+        return filter_var($get('is_admin'), FILTER_VALIDATE_BOOLEAN);
     }
 }

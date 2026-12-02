@@ -7,6 +7,7 @@ use App\Models\TenantType;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\ToggleButtons;
+use Filament\Schemas\Components\Section;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -17,11 +18,18 @@ class TenantTypeForm
     {
         return $schema
             ->columns(1)
-            ->components(self::components());
+            ->components([
+                Section::make('Tenant type')
+                    ->icon(Heroicon::OutlinedTag)
+                    ->compact()
+                    ->columns(['default' => 1, 'lg' => 3])
+                    ->schema(self::components()),
+            ]);
     }
 
     /**
-     * The fields, shared with the tenant form's "new type" option.
+     * The fields, shared with the tenant form's "new type" option, which
+     * opens them in a modal of its own.
      *
      * @return list<TextInput|ToggleButtons|Select>
      */

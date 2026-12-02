@@ -4,7 +4,9 @@ namespace App\Filament\Tenant\Resources\Users\Schemas;
 
 use App\Filament\Schemas\RoleFields;
 use App\Models\User;
+use Filament\Facades\Filament;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
@@ -25,15 +27,37 @@ class UserForm
                             ->maxLength(255)
                             ->prefixIcon(Heroicon::OutlinedUser),
 
-                        // Deliberately not unique: an address that already has an
-                        // account joins this tenant on that account rather than
-                        // being refused. AddUserToTenant does the joining.
+                        // One email belongs to one tenant only, so an address with
+                        // an account anywhere is refused — by AddUserToTenant,
+                        // the one place that asks, whose error CreateUser shows
+                        // under this field. Read-only once the account exists: it is how
+                        // the person signs in, so only they change it, from their
+                        // profile, with a code sent to the new address.
                         TextInput::make('email')
                             ->label('Email address')
                             ->email()
                             ->required()
                             ->maxLength(255)
+                            ->disabled(fn (?User $record): bool => $record instanceof User)
+                            ->dehydrated(fn (?User $record): bool => ! $record instanceof User)
                             ->prefixIcon(Heroicon::OutlinedEnvelope),
+
+                        // Blocking stops the account signing in and ends a session
+                        // already open. Nobody blocks themselves; that is the one
+                        // block with nobody left to lift it.
+                        Toggle::make('is_active')
+                            ->label('Active')
+                            ->onIcon(Heroicon::Check)
+                            ->offIcon(Heroicon::NoSymbol)
+                            ->onColor('success')
+                            ->offColor('danger')
+                            ->visibleOn('edit')
+                            ->disabled(fn (?User $record): bool => $record instanceof User && Filament::auth()->user()?->is($record) === true)
+                            ->dehydrated(fn (?User $record): bool => ! ($record instanceof User && Filament::auth()->user()?->is($record) === true))
+                            ->hintIcon(
+                                fn (?User $record): ?Heroicon => $record instanceof User && Filament::auth()->user()?->is($record) === true ? Heroicon::OutlinedLockClosed : null,
+                                tooltip: 'You cannot block your own account.',
+                            ),
                     ]),
 
                 Section::make('Role')
