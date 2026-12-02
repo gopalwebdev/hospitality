@@ -15,7 +15,7 @@ class TenantTypeObserver
      */
     public function saving(TenantType $type): void
     {
-        if ($type->default_location_kind !== null && ! $type->location_kinds->contains($type->default_location_kind)) {
+        if ($type->default_location_kind !== null && $type->location_kinds->doesntContain($type->default_location_kind)) {
             $type->default_location_kind = null;
         }
     }

@@ -63,14 +63,14 @@ class EditUser extends EditRecord
 
         unset($data['roles']);
 
-        $oldEmail = $record->getAttribute('email');
+        $oldEmail = $record instanceof User ? $record->email : null;
 
         $record->update($data);
 
         // Only the product team change an email (.ai/rules/users.md). The old
         // address is told, so a change its owner did not expect is noticed.
-        if ($record->wasChanged('email') && is_string($oldEmail)) {
-            Notification::route('mail', $oldEmail)->notify(new EmailChangedNotification((string) $record->getAttribute('email')));
+        if ($record instanceof User && $oldEmail !== null && $record->wasChanged('email')) {
+            Notification::route('mail', $oldEmail)->notify(new EmailChangedNotification($record->email));
         }
 
         // A hidden roles list (the product team's) is not dehydrated, so an

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Platform\Resources\Users;
 
+use App\Filament\Contracts\SummarisesRecords;
 use App\Filament\Platform\Resources\Users\Pages\CreateUser;
 use App\Filament\Platform\Resources\Users\Pages\EditUser;
 use App\Filament\Platform\Resources\Users\Pages\ListUsers;
@@ -14,6 +15,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Model;
 
 /**
@@ -31,7 +33,7 @@ use Illuminate\Database\Eloquent\Model;
  * - the page is the product team only, whatever user.manage a tenant role carries
  * - nobody deletes their own account, which is the one delete with no way back
  */
-class UserResource extends Resource
+class UserResource extends Resource implements SummarisesRecords
 {
     #[\Override]
     protected static ?string $model = User::class;
@@ -79,7 +81,7 @@ class UserResource extends Resource
     /**
      * The line under an account's name: where its codes go, and where it belongs.
      */
-    public static function recordSummary(Model $record): string
+    public static function recordSummary(Model $record): string|Htmlable
     {
         if (! $record instanceof User) {
             return '';
@@ -87,7 +89,7 @@ class UserResource extends Resource
 
         $belongs = match (true) {
             $record->isAdmin() => 'Product team',
-            $record->tenant_id !== null => $record->loadMissing('tenant')->tenant?->name ?? 'A tenant',
+            $record->tenant_id !== null => $record->loadMissing('tenant')->tenant->name ?? 'A tenant',
             default => 'No tenant',
         };
 

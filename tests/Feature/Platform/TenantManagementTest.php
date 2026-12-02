@@ -13,7 +13,16 @@ use App\Models\Tenant;
 use App\Models\TenantType;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Contracts\Support\Htmlable;
 use Livewire\Livewire;
+
+/**
+ * A page's subheading as the reader sees it, with any link markup taken off.
+ */
+function subheadingText(string|Htmlable|null $subheading): string
+{
+    return $subheading instanceof Htmlable ? strip_tags($subheading->toHtml()) : (string) $subheading;
+}
 
 beforeEach(function (): void {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -579,7 +588,7 @@ it('names the tenant it is editing, with where it is served and what state it is
     $page = componentOf(Livewire::test(EditTenant::class, ['record' => $tenant->getRouteKey()]), EditTenant::class);
 
     expect($page->getHeading())->toBe('Seaview Residency')
-        ->and(strip_tags((string) $page->getSubheading()))->toBe('seaview.'.config()->string('app.domain').' · Hotel · '.$state);
+        ->and(subheadingText($page->getSubheading()))->toBe('seaview.'.config()->string('app.domain').' · Hotel · '.$state);
 })->with([
     'open' => [true, 'Open for business'],
     'switched off' => [false, 'Storefront offline'],
@@ -626,8 +635,10 @@ it('keeps the tenant page free of header buttons, linking the site from its summ
         ->assertActionDoesNotExist('delete')
         ->assertActionDoesNotExist('openDashboard');
 
-    expect((string) componentOf($page, EditTenant::class)->getSubheading())
-        ->toContain('href="'.$tenant->storefrontUrl().'" target="_blank"');
+    $subheading = componentOf($page, EditTenant::class)->getSubheading();
+
+    expect($subheading)->toBeInstanceOf(Htmlable::class)
+        ->and($subheading instanceof Htmlable ? $subheading->toHtml() : '')->toContain('href="'.$tenant->storefrontUrl().'" target="_blank"');
 
     Livewire::test(ListTenants::class)
         ->assertTableActionHasUrl('openPanel', $tenant->signInUrl(), $tenant)

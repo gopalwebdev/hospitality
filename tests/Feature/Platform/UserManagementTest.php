@@ -16,6 +16,7 @@ use App\Policies\UserPolicy;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Support\Enums\Alignment;
+use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
@@ -622,7 +623,7 @@ it('changes a tenant account\'s email and tells the old address', function (): v
 
     Notification::assertSentOnDemand(
         EmailChangedNotification::class,
-        fn (EmailChangedNotification $notification, array $channels, object $notifiable): bool => $notifiable->routes['mail'] === 'old@example.com',
+        fn (EmailChangedNotification $notification, array $channels, AnonymousNotifiable $notifiable): bool => $notifiable->routes['mail'] === 'old@example.com',
     );
 });
 

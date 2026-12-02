@@ -55,7 +55,9 @@ class PlatformPanelProvider extends PanelProvider
             ->defaultAvatarProvider(InitialsAvatarProvider::class)
             // Sticky, end-aligned form buttons and icon-button record actions
             // on every page of this panel. See App\Filament\PanelConventions.
-            ->bootUsing(fn (): mixed => PanelConventions::apply())
+            ->bootUsing(static function (): void {
+                PanelConventions::apply();
+            })
             ->colors([
                 'primary' => Color::Indigo,
             ])

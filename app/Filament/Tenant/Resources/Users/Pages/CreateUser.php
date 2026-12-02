@@ -39,9 +39,13 @@ class CreateUser extends CreateRecord
         } catch (ValidationException $exception) {
             // The action names the field by its own key; the form keeps it
             // under data.
-            throw ValidationException::withMessages(collect($exception->errors())
-                ->mapWithKeys(fn (array $messages, string $key): array => [str_starts_with($key, 'data.') ? $key : 'data.'.$key => $messages])
-                ->all());
+            $errors = [];
+
+            foreach ($exception->errors() as $key => $messages) {
+                $errors[str_starts_with($key, 'data.') ? $key : 'data.'.$key] = $messages;
+            }
+
+            throw ValidationException::withMessages($errors);
         }
     }
 }

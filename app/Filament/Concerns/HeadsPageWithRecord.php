@@ -2,19 +2,20 @@
 
 namespace App\Filament\Concerns;
 
+use App\Filament\Contracts\SummarisesRecords;
 use Illuminate\Contracts\Support\Htmlable;
 
 /**
- * An edit or view page headed by the record itself, with a one-line summary.
+ * An edit page headed by the record itself, with a one-line summary.
  *
  * "Edit Gopal Narayanan" says what the page does, which the breadcrumbs and
  * the form already say; the record's own name says whose page it is. The
- * summary under it comes from the resource's `recordSummary()`, so the edit
- * and view pages of one resource always read the same.
+ * summary under it comes from the resource's `recordSummary()`, which a
+ * resource offers by implementing SummarisesRecords.
  */
 trait HeadsPageWithRecord
 {
-    public function getHeading(): string
+    public function getHeading(): string|Htmlable
     {
         return $this->getRecordTitle();
     }
@@ -23,7 +24,7 @@ trait HeadsPageWithRecord
     {
         $resource = static::getResource();
 
-        if (! method_exists($resource, 'recordSummary')) {
+        if (! is_subclass_of($resource, SummarisesRecords::class)) {
             return null;
         }
 

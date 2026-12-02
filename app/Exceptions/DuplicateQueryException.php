@@ -78,12 +78,6 @@ class DuplicateQueryException extends RuntimeException
      */
     private static function isFilamentReverifyingTheActionRecord(array $backtrace): bool
     {
-        foreach ($backtrace as $frame) {
-            if (($frame['function'] ?? null) === 'refreshMountedActionTableRecord') {
-                return true;
-            }
-        }
-
-        return false;
+        return array_any($backtrace, fn (array $frame): bool => ($frame['function'] ?? null) === 'refreshMountedActionTableRecord');
     }
 }

@@ -13,8 +13,8 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
-use Filament\Navigation\NavigationGroup;
 use Filament\Navigation\NavigationItem;
+use Illuminate\Contracts\Support\Arrayable;
 use Livewire\Livewire;
 
 beforeEach(function (): void {
@@ -196,13 +196,21 @@ it('refuses to delete a type in use from anywhere', function (): void {
 it('lists users and tenants first, then access control, then configuration', function (): void {
     enterProductTeamPanel();
 
-    $labels = collect(Filament::getNavigation())
-        ->map(fn (NavigationGroup $group): array => [
-            $group->getLabel(),
-            collect($group->getItems())->map(fn (NavigationItem $item): string => (string) $item->getLabel())->all(),
-        ])
-        ->values()
-        ->all();
+    $labels = [];
+
+    foreach (Filament::getNavigation() as $group) {
+        $items = [];
+
+        $groupItems = $group->getItems();
+
+        foreach ($groupItems instanceof Arrayable ? $groupItems->toArray() : $groupItems as $item) {
+            if ($item instanceof NavigationItem) {
+                $items[] = $item->getLabel();
+            }
+        }
+
+        $labels[] = [$group->getLabel(), $items];
+    }
 
     expect($labels)->toBe([
         [null, ['Dashboard', 'Users', 'Tenants']],

@@ -19,6 +19,8 @@ use Spatie\Permission\Models\Role as SpatieRole;
  * @property string $name
  * @property string $guard_name
  * @property-read Collection<int, Permission> $permissions
+ * @property-read int|null $permissions_count
+ * @property-read int|null $users_count
  */
 class Role extends SpatieRole
 {

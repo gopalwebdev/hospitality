@@ -2,6 +2,7 @@
 
 namespace App\Filament\Platform\Resources\Tenants;
 
+use App\Filament\Contracts\SummarisesRecords;
 use App\Filament\Platform\Resources\Tenants\Pages\CreateTenant;
 use App\Filament\Platform\Resources\Tenants\Pages\EditTenant;
 use App\Filament\Platform\Resources\Tenants\Pages\ListTenants;
@@ -19,7 +20,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\HtmlString;
 
-class TenantResource extends Resource
+class TenantResource extends Resource implements SummarisesRecords
 {
     #[\Override]
     protected static ?string $model = Tenant::class;
@@ -40,7 +41,7 @@ class TenantResource extends Resource
      */
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->with('tenantType');
+        return Tenant::query()->with('tenantType');
     }
 
     public static function form(Schema $schema): Schema

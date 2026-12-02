@@ -86,7 +86,7 @@ class UserForm
                     ->label('Belongs to')
                     ->state(fn (User $record): string => match (true) {
                         $record->isAdmin() => 'Product team',
-                        $record->tenant_id !== null => $record->loadMissing('tenant')->tenant?->name ?? 'A tenant',
+                        $record->tenant_id !== null => $record->loadMissing('tenant')->tenant->name ?? 'A tenant',
                         default => 'No tenant',
                     })
                     ->badge()

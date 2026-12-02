@@ -37,8 +37,8 @@ class Login extends OtpLogin
         $tenant ??= request()->route('tenant');
 
         $this->tenantId = match (true) {
-            $tenant instanceof Tenant => $tenant->getKey(),
-            is_string($tenant) => Tenant::query()->where('slug', $tenant)->value('id'),
+            $tenant instanceof Tenant => $tenant->id,
+            is_string($tenant) => Tenant::query()->where('slug', $tenant)->first(['id'])?->id,
             default => null,
         };
     }

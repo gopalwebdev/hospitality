@@ -76,10 +76,17 @@ class TenantTypeForm
     {
         $kinds = $get('location_kinds');
 
-        return array_values(array_map(
-            static fn (mixed $kind): string => $kind instanceof LocationKind ? $kind->value : (string) $kind,
-            is_array($kinds) ? $kinds : [],
-        ));
+        $values = [];
+
+        foreach (is_array($kinds) ? $kinds : [] as $kind) {
+            if ($kind instanceof LocationKind) {
+                $values[] = $kind->value;
+            } elseif (is_string($kind)) {
+                $values[] = $kind;
+            }
+        }
+
+        return $values;
     }
 
     /**

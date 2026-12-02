@@ -2,6 +2,7 @@
 
 namespace App\Filament\Platform\Resources\Roles;
 
+use App\Filament\Contracts\SummarisesRecords;
 use App\Filament\Platform\Resources\Roles\Pages\CreateRole;
 use App\Filament\Platform\Resources\Roles\Pages\EditRole;
 use App\Filament\Platform\Resources\Roles\Pages\ListRoles;
@@ -13,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
@@ -29,7 +31,7 @@ use UnitEnum;
  * in AppServiceProvider answers true for the product team before any policy
  * method runs, and the product team is exactly who reaches this page.
  */
-class RoleResource extends Resource
+class RoleResource extends Resource implements SummarisesRecords
 {
     #[\Override]
     protected static ?string $model = Role::class;
@@ -74,13 +76,13 @@ class RoleResource extends Resource
      */
     public static function getRecordRouteBindingEloquentQuery(): Builder
     {
-        return parent::getRecordRouteBindingEloquentQuery()->withCount(['permissions', 'users']);
+        return Role::query()->withCount(['permissions', 'users']);
     }
 
     /**
      * The line under a role's name: whether code owns it, what it grants, who holds it.
      */
-    public static function recordSummary(Model $record): string
+    public static function recordSummary(Model $record): string|Htmlable
     {
         if (! $record instanceof Role) {
             return '';
@@ -90,8 +92,8 @@ class RoleResource extends Resource
             $record->loadCount(['permissions', 'users']);
         }
 
-        $permissions = (int) $record->getAttribute('permissions_count');
-        $users = (int) $record->getAttribute('users_count');
+        $permissions = $record->permissions_count ?? 0;
+        $users = $record->users_count ?? 0;
 
         return implode(' · ', [
             $record->isBuiltIn() ? 'Built in' : 'Custom',

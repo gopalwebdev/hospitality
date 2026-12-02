@@ -5,7 +5,6 @@ namespace App\Filament\AvatarProviders;
 use Filament\AvatarProviders\Contracts\AvatarProvider;
 use Filament\Facades\Filament;
 use Filament\Support\Colors\Color;
-use Filament\Support\Facades\FilamentColor;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Database\Eloquent\Model;
 
@@ -29,7 +28,7 @@ class InitialsAvatarProvider implements AvatarProvider
             ->take(2)
             ->join('');
 
-        $background = Color::convertToHex(FilamentColor::getColor('gray')[950] ?? Color::Gray[950]);
+        $background = Color::convertToHex(Color::Gray[950]);
 
         $svg = sprintf(
             '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" fill="%s"/><text x="50%%" y="50%%" dy=".35em" text-anchor="middle" fill="#fff" font-family="system-ui,sans-serif" font-size="26" font-weight="600">%s</text></svg>',

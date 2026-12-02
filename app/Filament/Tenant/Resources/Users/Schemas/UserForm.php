@@ -53,7 +53,7 @@ class UserForm
                             ->offColor('danger')
                             ->visibleOn('edit')
                             ->disabled(fn (?User $record): bool => $record instanceof User && Filament::auth()->user()?->is($record) === true)
-                            ->dehydrated(fn (?User $record): bool => ! ($record instanceof User && Filament::auth()->user()?->is($record) === true))
+                            ->dehydrated(fn (?User $record): bool => ! $record instanceof User || Filament::auth()->user()?->is($record) !== true)
                             ->hintIcon(
                                 fn (?User $record): ?Heroicon => $record instanceof User && Filament::auth()->user()?->is($record) === true ? Heroicon::OutlinedLockClosed : null,
                                 tooltip: 'You cannot block your own account.',

@@ -3,6 +3,7 @@
 namespace App\Filament\Platform\Resources\TenantTypes;
 
 use App\Enums\LocationKind;
+use App\Filament\Contracts\SummarisesRecords;
 use App\Filament\Platform\Resources\TenantTypes\Pages\CreateTenantType;
 use App\Filament\Platform\Resources\TenantTypes\Pages\EditTenantType;
 use App\Filament\Platform\Resources\TenantTypes\Pages\ListTenantTypes;
@@ -14,6 +15,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
@@ -26,7 +28,7 @@ use UnitEnum;
  * TenantTypePolicy because Gate::before answers for an admin before any policy
  * method runs; TenantTypeObserver and the foreign key refuse it as well.
  */
-class TenantTypeResource extends Resource
+class TenantTypeResource extends Resource implements SummarisesRecords
 {
     #[\Override]
     protected static ?string $model = TenantType::class;
@@ -73,14 +75,14 @@ class TenantTypeResource extends Resource
      */
     public static function getRecordRouteBindingEloquentQuery(): Builder
     {
-        return parent::getRecordRouteBindingEloquentQuery()->withCount('tenants');
+        return TenantType::query()->withCount('tenants');
     }
 
     /**
      * The line under a type's name: what locations it offers, what a new one
      * starts as, and how many tenants are of it.
      */
-    public static function recordSummary(Model $record): string
+    public static function recordSummary(Model $record): string|Htmlable
     {
         if (! $record instanceof TenantType) {
             return '';

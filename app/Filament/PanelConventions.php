@@ -9,6 +9,7 @@ use Filament\Actions\ViewAction;
 use Filament\Pages\BasePage;
 use Filament\Support\Enums\Alignment;
 use Filament\Support\Icons\Heroicon;
+use Illuminate\Contracts\Support\Htmlable;
 
 /**
  * The look every page of a panel shares, set once rather than per page.
@@ -79,6 +80,10 @@ final class PanelConventions
         return $action
             ->iconButton()
             ->icon($icon)
-            ->tooltip(static fn (Action $action): string => (string) $action->getLabel());
+            ->tooltip(static function (Action $action): ?string {
+                $label = $action->getLabel();
+
+                return $label instanceof Htmlable ? strip_tags($label->toHtml()) : $label;
+            });
     }
 }
