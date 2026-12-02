@@ -5,22 +5,30 @@ namespace App\Filament\Platform\Resources\Roles\Schemas;
 use App\Enums\PermissionGroup;
 use App\Models\Permission;
 use App\Models\Role;
-use Filament\Actions\Action;
-use Filament\Forms\Components\Select;
+use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Section;
-use Filament\Schemas\Components\Utilities\Set;
+use Filament\Schemas\Components\Tabs;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
+use Filament\Support\Enums\GridDirection;
 use Filament\Support\Icons\Heroicon;
 
 class RoleForm
 {
     public static function configure(Schema $schema): Schema
     {
+        // The name first, then what the role grants: the permissions are the
+        // page, so they take the full width rather than sharing it with an
+        // aside holding one field.
         return $schema
+            ->columns(1)
             ->components([
                 Section::make('Role')
                     ->icon(Heroicon::OutlinedIdentification)
+                    ->compact()
+                    ->columns(['default' => 1, 'lg' => 3])
                     ->schema([
                         // Role names are referenced as strings from code and from
                         // the seeder, so they follow one shape: lowercase, hyphenated.
@@ -34,26 +42,38 @@ class RoleForm
                             ->maxLength(64)
                             ->unique(ignoreRecord: true)
                             ->prefixIcon(Heroicon::OutlinedIdentification)
+                            ->placeholder('night-manager')
                             ->rule('regex:/^[a-z0-9]+(-[a-z0-9]+)*$/')
-                            ->disabled(fn (?Role $record): bool => $record instanceof Role && $record->isBuiltIn())
-                            ->helperText(fn (?Role $record): string => $record instanceof Role && $record->isBuiltIn()
-                                ? 'This role is declared in code, so its name is fixed. What it grants is yours to change below.'
-                                : 'Lowercase, hyphenated, and permanent: code refers to a role by this name.')
+                            ->disabled(fn (?Role $record): bool => self::isBuiltIn($record))
+                            // Why the box is locked, named on hover rather than
+                            // as a line of prose under it (.ai/rules/filament.md).
+                            ->hintIcon(
+                                fn (?Role $record): ?Heroicon => self::isBuiltIn($record) ? Heroicon::OutlinedLockClosed : null,
+                                tooltip: 'Code refers to this role by name, so the name is fixed. What it grants is yours to change.',
+                            )
                             ->validationMessages([
                                 'regex' => 'Use lowercase letters, numbers and hyphens only.',
                             ]),
                     ]),
 
-                ...self::permissionSections(),
+                Section::make('Permissions')
+                    ->icon(Heroicon::OutlinedKey)
+                    ->compact()
+                    ->schema([
+                        Tabs::make('permissionGroups')
+                            ->contained(false)
+                            ->tabs(self::permissionTabs()),
+                    ]),
             ]);
     }
 
     /**
-     * One section per category, each with its own multi-select.
+     * One tab per category, each a grid of checkboxes with what each one allows.
      *
-     * A flat list of every permission says nothing about what a role does, so
-     * they are split by PermissionGroup and each select gets its own
-     * "Select all", which the checkbox lists these replaced had.
+     * The layout Filament Shield draws, over this application's own
+     * `subject.ability` permissions: a category is a tab whose badge counts
+     * what is ticked, a permission is a checkbox with its plain-language
+     * description, and each tab has its own select-all.
      * A category with nothing in it is left out rather than shown empty.
      *
      * The lists are deliberately not bound with ->relationship(): Filament would
@@ -61,34 +81,35 @@ class RoleForm
      * set for the rest of the request. CreateRole and EditRole collect the ids
      * back with pullPermissionIds() and hand them to SetRolePermissions.
      *
-     * @return list<Section>
+     * @return list<Tab>
      */
-    private static function permissionSections(): array
+    private static function permissionTabs(): array
     {
         $byGroup = self::permissionsByGroup();
 
         return array_values(array_filter(array_map(
-            static function (PermissionGroup $group) use ($byGroup): ?Section {
-                $options = $byGroup[$group->value] ?? [];
+            static function (PermissionGroup $group) use ($byGroup): ?Tab {
+                $permissions = $byGroup[$group->value] ?? [];
 
-                if ($options === []) {
+                if ($permissions === []) {
                     return null;
                 }
 
-                return Section::make($group->label())
-                    ->description($group->description())
+                $statePath = self::statePathFor($group);
+
+                return Tab::make($group->label())
                     ->icon($group->icon())
-                    ->collapsible()
+                    ->badge(fn (Get $get): ?int => count(is_array($get($statePath)) ? $get($statePath) : []) ?: null)
+                    ->badgeColor($group->color())
                     ->schema([
-                        Select::make(self::statePathFor($group))
-                            ->label('Permissions')
-                            ->multiple()
-                            ->options($options)
-                            ->searchable()
-                            ->columnSpanFull()
-                            ->hintAction(Action::make('selectAll')
-                                ->label('Select all')
-                                ->action(fn (Set $set): mixed => $set(self::statePathFor($group), array_keys($options)))),
+                        CheckboxList::make($statePath)
+                            ->hiddenLabel()
+                            ->options(array_map(fn (Permission $permission): string => $permission->label(), $permissions))
+                            ->descriptions(array_filter(array_map(fn (Permission $permission): ?string => $permission->description(), $permissions)))
+                            ->bulkToggleable()
+                            ->columns(['default' => 1, 'md' => 2])
+                            ->gridDirection(GridDirection::Row)
+                            ->live(),
                     ]);
             },
             PermissionGroup::ordered(),
@@ -96,19 +117,32 @@ class RoleForm
     }
 
     /**
-     * Every permission that exists, labelled and bucketed by category.
+     * Whether this is a role code refers to by name.
+     */
+    private static function isBuiltIn(?Role $record): bool
+    {
+        return $record instanceof Role && $record->isBuiltIn();
+    }
+
+    /**
+     * Every permission that exists, bucketed by category and keyed by id.
      *
-     * @return array<string, array<int, string>>
+     * once(): the tabs are built more than once per request while the form is
+     * rendered and validated.
+     *
+     * @return array<string, array<int, Permission>>
      */
     private static function permissionsByGroup(): array
     {
-        $byGroup = [];
+        return once(function (): array {
+            $byGroup = [];
 
-        foreach (Permission::query()->orderBy('name')->get() as $permission) {
-            $byGroup[$permission->group()->value][$permission->id] = $permission->label();
-        }
+            foreach (Permission::query()->select(['id', 'name'])->orderBy('name')->get() as $permission) {
+                $byGroup[$permission->group()->value][$permission->id] = $permission;
+            }
 
-        return $byGroup;
+            return $byGroup;
+        });
     }
 
     /**

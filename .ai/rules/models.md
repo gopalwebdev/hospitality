@@ -103,7 +103,7 @@ It used to be said in the database as well, by a CHECK constraint requiring exac
 Money stays an integer all the way out of PHP. `MenuItem::formattedPrice()` exists for the Filament tables, which are server rendered; the guest app is sent `price` and format it themselves — see `.ai/rules/js.md`. Do not add a `formattedX()` accessor for an Inertia payload.
 
 ## The tenant is a Tenant, and every key to it is tenant_id
-The tenant boundary is `App\Models\Tenant` on `tenants`, whatever `tenants.type` holds — this is one common product, and nothing outside `App\Enums\TenantType` names a kind of business. Settings are `tenant_settings`, the week it opens is `tenant_opening_hours` (a row per `App\Enums\Weekday` — see `.ai/rules/app.md`), the roster pivot is `tenant_user`, and the product team's permission is `tenant.manage`.
+The tenant boundary is `App\Models\Tenant` on `tenants`, whatever type it is — this is one common product, and nothing outside the `tenant_types` rows names a kind of business. Settings are `tenant_settings`, the week it opens is `tenant_opening_hours` (a row per `App\Enums\Weekday` — see `.ai/rules/app.md`), the roster pivot is `tenant_user`, and the product team's permission is `tenant.manage`.
 
 `TenantOpeningHour` and `Menu` both read wall-clock times out of a `time` column, so the pair of readers is `App\Models\Concerns\ReadsClockTimes`: `normalisedTime()` pads a value to `HH:MM:SS` for comparing, `clockReading()` cuts it back to `HH:MM` for reading. A time column hands back seconds nobody wants to see, and a picker sets none.
 
@@ -112,4 +112,4 @@ Every foreign key pointing at `tenants` is called `tenant_id`, which is exactly 
 ## Admin is the platform account, owner is the tenant role, and the app is Hospitality
 On the project owner's instruction there is no "super admin" by any name. The platform-wide account is an **admin**: `users.is_admin`, `User::isAdmin()`, `User::scopeAdmins()`, `UserFactory::admin()`, `AdminSeeder`, granted everything by `Gate::before`. The tenant-level role that runs one tenant is **owner** (`App\Enums\Role::Owner`, `tenants.max_owners`, `config('tenants.default_max_owners')`), renamed from `admin` so the two never share a name. "Product team" stays the name for the people who hold `is_admin`.
 
-The application is **Hospitality**, one product for hotels, restaurants, hospitals and the like (`App\Enums\TenantType`): `APP_NAME=Hospitality`, the platform brand "Hospitality Platform", the local and test domain `hospitality.test`, the test database `hospitality_testing`, and the Composer package `gopal/hospitality`.
+The application is **Hospitality**, one product for hotels, restaurants, hospitals and the like (the `tenant_types` rows): `APP_NAME=Hospitality`, the platform brand "Hospitality Platform", the local and test domain `hospitality.test`, the test database `hospitality_testing`, and the Composer package `gopal/hospitality`.

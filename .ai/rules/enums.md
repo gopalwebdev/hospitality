@@ -2,7 +2,6 @@
 paths:
   - 'app/Enums/**'
   - app/Enums/Role.php
-  - app/Enums/TenantType.php
 ---
 
 # Enums
@@ -10,7 +9,9 @@ paths:
 ## Permission categories come from the name, not a column
 `App\Enums\PermissionGroup` files every permission under a category, and the mapping lives in exactly one place: each case's `subjects()` list, naming the subject half of `subject.ability`. `forPermissionName()` reads it, and the permissions table filter has to ask the same question in SQL, so it reads it too — via `everySubject()` for the Other bucket, which is whatever no group claims.
 
-This is why a permission added from the panel is categorised without anything being declared for it. Adding a permission with a new subject means adding that subject to a group, or it lands in Other.
+Permissions are **declared in code and seeded, never typed in from the panel**: the Permissions page is a read-only reference, because a permission does nothing until code checks for it. Adding a permission means a case on `App\Enums\Permission` **with a `description()`** (shown beside its checkbox on the role form and on the Permissions page) and, for a new subject, that subject on a group — or it lands in Other. Other is where a leftover row code no longer declares shows up; it can be deleted once no role holds it.
+
+`App\Enums\Role::description()` is the same for roles: the line shown beside each role's checkbox on both account forms.
 
 `PermissionGroup::ProductTeam` and `Permission::productTeamOnlyValues()` must stay in step — one decides where a permission is shown, the other whether a tenant may be offered a role holding it. A test in PermissionManagementTest pins them together.
 
@@ -59,17 +60,16 @@ An `App\Enums\GstTreatment` enum held three cases — `IntraState`, `UnionTerrit
 
 **It is not worked out from where the tenant is.** A `GstStateCode` enum listing all 37 state codes and which union territories have a legislature was written and deleted: that is tax policy baked into the code, and the project owner's instruction is that a tenant states it. A tenant that moves, or whose accountant disagrees, flips a toggle.
 
-## A tenant's type decides exactly one thing: which kinds of location it is offered
-**This replaces the rule that said the type decides nothing.** `tenants.type` is `App\Enums\TenantType`: required on TenantForm with no default, editable by the product team, shown and filtered on in the tenants table. No *copy* varies by it — the application still says "tenant" to everyone (`.ai/rules/lang.md`), and the enum's cases are still the only place a kind of business is named.
+## A tenant's type is a row, not an enum, and it is optional
+**`App\Enums\TenantType` was deleted on 2026-12-02** on the project owner's instruction: types are now the `tenant_types` table (`App\Models\TenantType`), managed by the product team on the **Tenant types** page, and `tenants.tenant_type_id` is a **nullable** foreign key. No *copy* varies by a type — the application still says "tenant" to everyone (`.ai/rules/lang.md`).
 
-What it now decides, and nothing more:
+A type row carries the one thing a type decides: **which kinds of location its tenants are offered** (`location_kinds`, a `jsonb` list cast with `AsEnumCollection` of `LocationKind`) and **which one a new location starts as** (`default_location_kind`, nullable; `TenantTypeObserver` clears it if it is not one of `location_kinds`, and the form refuses it). `TenantTypeSeeder` starts Hotel and Hospital on `[Room, Area]` preselecting Room, Restaurant on `[Table, Area]` preselecting Table, and only adds a missing name, never reverting an edit.
 
-- **`locationKinds()`** — what `LocationForm` offers **and which tabs the locations list draws**. Hotel and Hospital get `[Room, Area]`, Restaurant gets `[Table, Area]`, so a hotel is never invited to file something as a Table and never reads an empty "Table 0" tab.
-- **`defaultLocationKind()`** — which of those the form preselects, and which the seeder starts a tenant with.
+Call sites ask the **tenant**, never the type: `Tenant::locationKinds()`, `::locationKindOptions()` and `::defaultLocationKind()`. A tenant with **no type is offered every `LocationKind` and preselects nothing**. `Tenant::resolvedTenantType()` loads the relation once rather than lazy loading it.
 
-This followed the rule's own advice: the difference is **a method per question on the enum**, never a string comparison at a call site (the `HomeRowLayout` shape). Do the same for the next one.
+**A type still linked to a tenant cannot be deleted** — refused three times over: `TenantTypeResource::canDelete()` (the delete button is disabled with `TenantType::undeletableReason()` as its tooltip; on the resource, not the policy, because Gate::before answers for an admin first), `TenantTypeObserver::deleting()` (LogicException), and the foreign key's `restrictOnDelete()`.
 
-**The type stays editable, and changing it rewrites nothing.** That was the open question this rule used to flag, and the answer is that an existing `locations` row keeps its `kind` whatever the tenant later becomes; `LocationForm` adds the record's own kind to the option list so a row created under the old type can still be opened. Nothing migrates and nothing is silently re-filed. Keep any future type-dependent feature to the same standard — a type is a starting point, not something data is rewritten to match. See `.ai/rules/locations.md`.
+**The type stays editable, and changing it rewrites nothing.** An existing `locations` row keeps its `kind` whatever the tenant later becomes; `LocationForm` adds the record's own kind to the option list so a row created under the old type can still be opened. Keep any future type-dependent feature to the same standard. See `.ai/rules/locations.md`.
 
 ## A menu block's type says what it is, and whether every menu has one
 `App\Enums\MenuRailType` (`Featured`, `Combos`) is the `type` of a `menu_rails` row. It replaced a `MenuRail` enum of the same two cases whose job was naming a `position` column on `menus` for each. `isOnEveryMenu()` is the one question that changes how a type is read: true means exactly one per menu with no row until it is placed (`Menu::readingOrder()` fills it in at 0), false — for a kind a menu may hold several of, such as a banner — means only its rows exist. `label()` is what the panel calls it. Adding a case is covered in `.ai/rules/menus.md`; `menu_rails_type_is_known` is rebuilt from the cases by `migrate:fresh`.
@@ -84,7 +84,7 @@ This followed the rule's own advice: the difference is **a method per question o
 - **`OrderLineType`:** `Item`, `Combo` — the same words as `PriceBasket::ITEM` / `COMBO`, and which of `order_lines.menu_item_id` / `menu_combo_id` a line may fill (`order_lines_key_matches_type`).
 - **`StockMovementReason`:** `Restock`, `Count`, `OrderPlaced`, `OrderCancelled`, `OrderRevised`, with `label()` and `color()` for the history table. `heldByOrderValues()` is `OrderPlaced` **and** `OrderRevised` together, and it exists because an order changed before it was accepted has both: it hands everything back (`OrderRevised`) and takes the new basket (`OrderPlaced`), so what it is still holding is the **net** of those rows. CancelOrder and ReviseOrder both read it that way; summing the takes alone would put stock back twice.
 - **`OrderRefusal`:** why an order was refused, sent to the guest app as `reason` with `message()` from `lang/en/guest.php`. `InsufficientStock` is a case here too, so a refusal always answers with the same field. `StoreClosed` replaced `NotAcceptingOrders` when the switch it named became weekly opening hours.
-- **`LocationKind`:** `Room`, `Table`, `Area`. Every case is somewhere an order can go; which of them a tenant is offered is `TenantType::locationKinds()` (`.ai/rules/locations.md`).
+- **`LocationKind`:** `Room`, `Table`, `Area`. Every case is somewhere an order can go; which of them a tenant is offered is `Tenant::locationKinds()`, read from its type row (`.ai/rules/locations.md`).
 - **`OrderSettlement`:** `PayNow`, `AddToBill` — the guest's **intent**, never the truth about the money.
 - **`PaymentMethod`:** `Cash`, `Upi`, `CreditCard`, `DebitCard`, carrying `deviceKind()` and `takesReference()` — the single place it is said which device a method may name and whether it carries a transaction number.
 - **`PaymentDeviceKind`:** `CardMachine`, `QrCode`.

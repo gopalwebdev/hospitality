@@ -3,28 +3,26 @@
 namespace App\Filament\Platform\Resources\Users\Pages;
 
 use App\Actions\Users\SetUserRoles;
+use App\Filament\Concerns\HeadsPageWithRecord;
 use App\Filament\Platform\Resources\Users\UserResource;
 use App\Filament\Schemas\FormData;
 use App\Models\Tenant;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\ViewAction;
 use Filament\Resources\Pages\EditRecord;
-use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Model;
 
 class EditUser extends EditRecord
 {
+    use HeadsPageWithRecord;
+
     #[\Override]
     protected static string $resource = UserResource::class;
 
     protected function getHeaderActions(): array
     {
         return [
-            ViewAction::make()
-                ->icon(Heroicon::OutlinedEye),
             DeleteAction::make()
-                ->icon(Heroicon::OutlinedTrash)
                 ->visible(fn (User $record): bool => UserResource::canDelete($record)),
         ];
     }
@@ -73,10 +71,15 @@ class EditUser extends EditRecord
 
             if ($roleNames !== null) {
                 app(SetUserRoles::class)($record, $roleNames);
+
+                // Reloaded so the refilled form shows what was just synced.
+                $record->load('roles');
             }
         }
 
-        return $record->refresh();
+        // Not refresh(): with nothing changed, re-reading the row the page
+        // already loaded is a duplicate query.
+        return $record;
     }
 
     protected function getSavedNotificationTitle(): ?string

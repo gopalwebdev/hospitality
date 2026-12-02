@@ -3,6 +3,8 @@
 namespace App\Providers\Filament;
 
 use App\Enums\FilamentPanel;
+use App\Filament\AvatarProviders\InitialsAvatarProvider;
+use App\Filament\PanelConventions;
 use App\Filament\Platform\Auth\Login;
 use App\Http\Middleware\SetLocale;
 use Filament\Http\Middleware\Authenticate;
@@ -46,6 +48,10 @@ class PlatformPanelProvider extends PanelProvider
             ->brandName(FilamentPanel::Platform->brandName())
             ->brandLogo(fn (): View => view('filament.brand', ['panel' => FilamentPanel::Platform]))
             ->brandLogoHeight('2rem')
+            ->defaultAvatarProvider(InitialsAvatarProvider::class)
+            // Sticky, end-aligned form buttons and icon-button record actions
+            // on every page of this panel. See App\Filament\PanelConventions.
+            ->bootUsing(fn (): mixed => PanelConventions::apply())
             ->colors([
                 'primary' => Color::Indigo,
             ])
@@ -60,6 +66,9 @@ class PlatformPanelProvider extends PanelProvider
             // getGloballySearchableAttributes() went with it rather than
             // sitting dead.
             ->globalSearch(false)
+            // Users and Tenants sit ungrouped at the top; the groups follow in
+            // this order. See .ai/rules/filament.md.
+            ->navigationGroups(['Access control', 'Configuration'])
             ->sidebarCollapsibleOnDesktop()
             // The page takes all of that width. Filament centres it at 80rem
             // otherwise, between two empty bands. See .ai/rules/providers-filament.md.

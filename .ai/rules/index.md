@@ -9,7 +9,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/** | .ai/rules/app.md |
 | app/Filament/Tenant/Resources/Charges/** | .ai/rules/charges.md |
 | config/**, config/tenants.php | .ai/rules/config.md |
-| app/Enums/**, app/Enums/Role.php, app/Enums/TenantType.php | .ai/rules/enums.md |
+| app/Enums/**, app/Enums/Role.php, app/Models/TenantType.php | .ai/rules/enums.md |
 | app/Filament/** | .ai/rules/filament.md |
 | ** | .ai/rules/general.md |
 | app/Filament/Tenant/Resources/HomeRows/** | .ai/rules/home-rows.md |
@@ -30,7 +30,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | app/Providers/AppServiceProvider.php | .ai/rules/providers.md |
 | rector.php | .ai/rules/rector-php.md |
 | app/Filament/Tenant/Resources/**/Tables/*.php | .ai/rules/resources-tables.md |
-| app/Filament/Platform/Resources/Tenants/** | .ai/rules/resources-tenants.md |
+| app/Filament/Platform/Resources/Tenants/**, app/Filament/Platform/Resources/TenantTypes/** | .ai/rules/resources-tenants.md |
 | routes/** | .ai/rules/routes.md |
 | app/Filament/**/Tables/*.php, app/Filament/Tables/**, app/Filament/**/RelationManagers/*.php | .ai/rules/tables.md |
 | app/Filament/Tenant/Resources/TaxCodes/**, app/Models/TaxCode.php, app/Policies/TaxCodePolicy.php, database/seeders/TaxCodeSeeder.php | .ai/rules/tax-codes.md |

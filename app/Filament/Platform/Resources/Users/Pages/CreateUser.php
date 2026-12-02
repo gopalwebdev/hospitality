@@ -5,6 +5,7 @@ namespace App\Filament\Platform\Resources\Users\Pages;
 use App\Actions\OneTimePasswords\SendOneTimePassword;
 use App\Actions\OneTimePasswords\VerifyOneTimePassword;
 use App\Actions\Users\CreateUserAccount;
+use App\Filament\Platform\Resources\Users\Schemas\UserForm;
 use App\Filament\Platform\Resources\Users\UserResource;
 use App\Filament\Schemas\FormData;
 use App\Models\User;
@@ -42,6 +43,14 @@ class CreateUser extends CreateRecord
 {
     #[\Override]
     protected static string $resource = UserResource::class;
+
+    /**
+     * Named like the list page's button that leads here.
+     */
+    public function getTitle(): string
+    {
+        return 'New account';
+    }
 
     /**
      * Creating another would need a second code, so the page does not offer it.
@@ -160,12 +169,7 @@ class CreateUser extends CreateRecord
      */
     public function form(Schema $schema): Schema
     {
-        $configured = UserResource::form($schema);
-
-        return $configured->components([
-            ...$configured->getComponents(withHidden: true),
-            $this->getConfirmationCodeSection(),
-        ]);
+        return UserForm::configure($schema, extraMain: [$this->getConfirmationCodeSection()]);
     }
 
     public function getSubheading(): string|Htmlable|null
@@ -285,8 +289,8 @@ class CreateUser extends CreateRecord
     protected function getConfirmationCodeSection(): Section
     {
         return Section::make('Confirm it is you')
-            ->description('The code we emailed you, which is what authorises this account being created.')
             ->icon(Heroicon::OutlinedShieldCheck)
+            ->compact()
             ->schema([$this->getConfirmationCodeFormComponent()])
             ->visible(fn (): bool => $this->hasRequestedCode);
     }
@@ -303,7 +307,6 @@ class CreateUser extends CreateRecord
             ->autofocus()
             ->live(debounce: 200)
             ->prefixIcon(Heroicon::OutlinedShieldCheck)
-            ->helperText('From the email we just sent you. It confirms that you are the one creating this account.')
             ->extraInputAttributes([
                 'inputmode' => 'numeric',
                 'maxlength' => $length,

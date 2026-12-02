@@ -26,7 +26,7 @@ Never put a page, resource or widget where both panels discover it. Shared behav
 A role or permission whose name has an App\Enums case is built-in, because code refers to it by that name. What is withheld is narrow and deliberate:
 
 - a built-in **role**: its permissions are fully editable, its name is not, and it may never be deleted
-- a built-in **permission**: read-only, since its name is what `can()` checks
+- a **permission**: never created, renamed or edited from the panel at all — the Permissions resource has only its list page, which shows what each permission allows and which roles hold it (declared in `App\Enums\Permission` and seeded; see `.ai/rules/enums.md`). A leftover one code no longer declares may be deleted once no role holds it
 - any permission a role holds, or any role a user holds, may not be deleted until that link is undone
 
 Those guards live in RoleResource/PermissionResource::canDelete() (and `disabled()` on the name field), NOT in the policy, because AppServiceProvider's Gate::before returns true for an admin before any policy method runs — a policy check would be skipped for exactly the people who can reach these pages. RoleObserver and PermissionObserver also throw on updating/deleting as a backstop, which is why neither resource offers a bulk delete.
@@ -147,7 +147,26 @@ Three things are deliberately **not** covered by this and stay: empty-state head
 
 A conditional table `description()` — one shown only while an action is unavailable — was tried on the items page to explain how to enable dragging, and taken out again. The rule is not "no permanent prose", it is **no prose**: a control that only appears once a filter is set is discoverable by using the filter, and a sentence saying so is a sentence to read every time you visit the page and do not need it.
 
-## Forms stay compact, and icon buttons are named on hover
+## Every product team page follows one pattern
+Standing instruction from the project owner (2026-12-02): every page of the **product team panel** looks and reads the same — same layout, same buttons, same type. **The tenant panel follows later**; until it is converted, do not copy these into it piecemeal. A new platform page must follow every point below.
+
+**Set once, for the whole panel** — `App\Filament\PanelConventions::apply()`, from `PlatformPanelProvider`'s `bootUsing()`, so it holds only for the panel that calls it:
+- **Save/Cancel** are sticky at the foot of the screen and end-aligned on every create, edit and settings page (`BasePage::stickyFormActions()` / `alignFormActionsEnd()`). Filament draws end alignment as `flex-row-reverse`, so the default order shows as Cancel, Save at the right edge; never reorder them in PHP. Do not redeclare `$formActionsAreSticky` / `$formActionsAlignment` on a page.
+- The form buttons named `create`, `save` and `cancel` get their icons (plus, check, cross) by name. A page that sets its own still wins.
+- **View, Edit and Delete are icon buttons named by a tooltip** wherever they appear — a table row or a page header (`ViewAction`/`EditAction`/`DeleteAction::configureUsing()`; View is gray). Do not add `->iconButton()->icon()->tooltip()` at a call site.
+- **A form modal's buttons are end-aligned** like a page's; a confirmation keeps Filament's centred layout.
+
+**Navigation** (project owner, 2026-12-02): Dashboard, then **Users** and **Tenants** ungrouped (`$navigationSort` 10, 20), then the **Access control** group (Roles, Permissions), then **Configuration** (Tenant types) last — the group order is `PlatformPanelProvider`'s `navigationGroups()`. Filament draws ungrouped items before any group, which is what puts the everyday two first. A new resource goes in a group unless it is used as often as those two; something set up once and rarely changed goes in Configuration.
+
+**Per page:**
+- **No view pages.** Standing instruction from the project owner (2026-12-02): no resource in this panel has a `view` page or an infolist, and no table has a `ViewAction`; clicking a row opens its edit page. A resource with no edit page (Permissions) shows everything worth reading on its list, and its rows open nothing. Do not add a view page back.
+- **Layout.** A record with settings beside its content is a `RecordLayout` (`App\Filament\Schemas\RecordLayout::make(main: [...], aside: [...])`): main two-thirds for what the record *is*, aside for how it is set up — tenants (aside: status, limits) and accounts (aside: where it belongs). A page whose content is one thing is single-column instead: the **role form** is the name, then the permissions full width with **vertical tabs** (categories down the left), because an aside holding one field read as empty. Sections are `->compact()` with an icon, no `description()`, no helper text; fields sit two to four to a row (`->columns(['default' => 1, 'lg' => n])`). Tuned for a laptop; below `lg` the aside stacks, which still satisfies "Panels work at every width" below.
+- **Headings.** An edit page uses `App\Filament\Concerns\HeadsPageWithRecord`: the heading is the **record's name** (never "Edit …"), the subheading a one-line summary from the resource's static `recordSummary(Model $record)` — an account's email · where it belongs; a role's Built in/Custom · permissions · accounts; a permission's label · category; a tenant's host · type · state. A summary that counts reads counts loaded with the record (`getRecordRouteBindingEloquentQuery()->withCount(...)`) or the duplicate-query guard throws.
+- **Create pages** are titled **"New …"** (`getTitle()`), the same words as the list page's `CreateAction` button, which carries `->label('New …')` and the plus icon.
+- **Delete is shown only where it would succeed.** A header or row `DeleteAction` carries `->visible(fn ($record) => XResource::canDelete($record))` — the role edit page offered Delete on built-in roles and led to a 403 — or, where *why* matters, is disabled with the reason as its tooltip (tenant types). No bulk delete where deleting is a per-record question.
+- **Nothing hidden leaves a gap.** When a section's content does not apply, say so in it with a gray `Text` rather than hiding the section (an account on the product team: "…they need no role").
+- **Modals are sized to their form** — `Width::Large` for a handful of fields (tenant types), wider only for a table or grid.
+
 A form that fits the screen beats a column of full-width sections. Put related fields in a few `->compact()` sections and lay them side by side in a `Grid` with `->gridContainer()` and container breakpoints (`'@3xl' => 3`), so the same form sits side by side on a page and stacks in a modal — see `MenuForm`. The project owner found the menu's Edit tab, then four stacked sections, took far too much space.
 
 Every icon-only action carries a `tooltip()` naming it; `iconButton()` alone leaves a pencil and a bin to be guessed at. On the menu page a row's actions are separate icon buttons, each with its tooltip and a colour for what it does. An `ActionGroup::buttonGroup()` strip was tried there first, and it drew misaligned icons and a solid red delete button (`.ai/rules/menus.md`).
@@ -158,11 +177,13 @@ A time of day is `App\Filament\Forms\Components\ClockTimePicker`: hour, minute a
 - **Styling:** inline, from Filament's colour variables.
 
 ## Several choices are a multi-select dropdown
-The project owner's standing instruction: a field that takes several values is `Select::make()->multiple()`, never a `CheckboxList`. Today that is:
+The project owner's standing instruction: a field that takes several values is `Select::make()->multiple()`, never a `CheckboxList` — **except roles and permissions** (below). Today that is:
 - **An item's diet marks** (`menu_items.diets`), because most vegetarian items are vegan as well. A closure rule refuses a contradictory pair, naming the two — and it is wrapped as `->rule(fn (): Closure => ...)`, because Filament evaluates a closure handed to `rule()` to *produce* a rule and injects its parameters, so a bare `($attribute, $value, $fail)` rule fails with "`$attribute` was unresolvable".
 - **A charge's menus.**
-- **An account's roles,** in both panels.
-- **A role's permissions:** one select per category, with a **Select all** hint action standing in for the checkbox list's bulk toggle.
+
+**Roles and permissions are checkboxes, Filament Shield's layout.** On 2026-12-02 the project owner found the access screens unfriendly and asked for Shield; Shield itself was turned down because it replaces this app's ~18 `subject.ability` permissions with ~150 generated per-resource ones and regenerates every policy. What was taken from it is the look:
+- **A role's permissions** (`RoleForm`): a tab per `PermissionGroup` whose badge counts what is ticked, each a `CheckboxList` with `bulkToggleable()` and the permission's `description()` under its label. A category with nothing in it has no tab.
+- **An account's roles**, in both panels: `App\Filament\Schemas\RoleFields::roles()`, a checkbox per role with `Role::description()`. The tenant panel passes `assignableWithinTenant: true`. On the product team's form the roles section is hidden while the account is on the product team, because Gate::before already grants them everything.
 
 The state is the same array as before, so the actions that save it did not change.
 

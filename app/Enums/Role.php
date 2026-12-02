@@ -24,6 +24,18 @@ enum Role: string
     case Guest = 'guest';
 
     /**
+     * Who holds this role, in a line, shown beside it wherever a role is picked.
+     */
+    public function description(): string
+    {
+        return match ($this) {
+            self::Owner => 'Runs the tenant: menu, orders, payments, people and settings.',
+            self::Staff => 'Works the floor: takes orders, moves them along and takes payment.',
+            self::Guest => 'Orders for themselves from the menu.',
+        };
+    }
+
+    /**
      * The permissions granted to this role.
      *
      * @return list<Permission>

@@ -65,6 +65,14 @@ class Permission extends SpatiePermission
         return PermissionEnum::tryFrom($this->name)?->label() ?? $this->name;
     }
 
+    /**
+     * What this permission lets someone do, or null for one code does not declare.
+     */
+    public function description(): ?string
+    {
+        return PermissionEnum::tryFrom($this->name)?->description();
+    }
+
     private function holderCount(): int
     {
         return $this->loadedCount('roles_count')

@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Enums\FilamentPanel;
+use App\Filament\AvatarProviders\InitialsAvatarProvider;
 use App\Filament\Tenant\Auth\Login;
 use App\Http\Middleware\SetLocale;
 use App\Models\Tenant;
@@ -49,6 +50,7 @@ class TenantPanelProvider extends PanelProvider
                 'name' => $this->brandName(),
             ]))
             ->brandLogoHeight('2rem')
+            ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->colors([
                 'primary' => Color::Amber,
                 // The menu page's category rows; amber is the featured items'.

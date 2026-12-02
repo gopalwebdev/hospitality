@@ -6,7 +6,6 @@ use App\Filament\Platform\Resources\Users\UserResource;
 use App\Models\User;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Actions\ViewAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
@@ -97,19 +96,12 @@ class UsersTable
             ])
             ->filtersFormColumns(2)
             ->recordActions([
-                ViewAction::make()
-                    ->iconButton()
-                    ->icon(Heroicon::OutlinedEye),
-                EditAction::make()
-                    ->iconButton()
-                    ->icon(Heroicon::OutlinedPencilSquare),
+                EditAction::make(),
 
                 // Hidden against your own row: UserResource::canDelete() is
                 // where that is decided, because Gate::before answers the
                 // policy for an admin before it ever runs.
                 DeleteAction::make()
-                    ->iconButton()
-                    ->icon(Heroicon::OutlinedTrash)
                     ->visible(fn (User $record): bool => UserResource::canDelete($record)),
             ])
             // No bulk delete: an account may be the last way into a tenant,

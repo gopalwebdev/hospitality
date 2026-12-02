@@ -3,9 +3,9 @@
 namespace Database\Factories;
 
 use App\Enums\CountryCallingCode;
-use App\Enums\TenantType;
 use App\Models\Tenant;
 use App\Models\TenantSetting;
+use App\Models\TenantType;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -27,7 +27,7 @@ class TenantFactory extends Factory
         return [
             'name' => $name,
             'slug' => Str::slug($name).'-'.fake()->unique()->numberBetween(1, 99999),
-            'type' => fake()->randomElement(TenantType::cases()),
+            'tenant_type_id' => null,
             'address' => fake()->streetAddress().', '.fake()->city(),
             'pincode' => (string) fake()->numberBetween(100000, 999999),
             'email' => fake()->unique()->companyEmail(),
@@ -58,6 +58,16 @@ class TenantFactory extends Factory
     {
         return $this->state(fn (array $attributes): array => [
             'is_active' => false,
+        ]);
+    }
+
+    /**
+     * Of $type, which decides the kinds of location the tenant is offered.
+     */
+    public function ofType(TenantType $type): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'tenant_type_id' => $type->getKey(),
         ]);
     }
 }

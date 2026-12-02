@@ -3,10 +3,10 @@
 use App\Enums\Locale;
 use App\Enums\LocationKind;
 use App\Enums\Role as RoleEnum;
-use App\Enums\TenantType;
 use App\Filament\Tenant\Resources\Locations\Pages\ListLocations;
 use App\Models\Location;
 use App\Models\Tenant;
+use App\Models\TenantType;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
 
@@ -37,7 +37,7 @@ function locationNamed(string $name): Location
 }
 
 it('creates a location on the tenant in the panel', function (): void {
-    $tenant = Tenant::factory()->create(['type' => TenantType::Hotel]);
+    $tenant = Tenant::factory()->ofType(TenantType::factory()->hotel()->create())->create();
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     Livewire::test(ListLocations::class)
@@ -59,38 +59,38 @@ it('creates a location on the tenant in the panel', function (): void {
 });
 
 it('offers a hotel rooms and never tables, and a restaurant the other way about', function (): void {
-    $hotel = Tenant::factory()->create(['type' => TenantType::Hotel]);
-    $restaurant = Tenant::factory()->create(['type' => TenantType::Restaurant]);
+    $hotel = Tenant::factory()->ofType(TenantType::factory()->hotel()->create())->create();
+    $restaurant = Tenant::factory()->ofType(TenantType::factory()->restaurant()->create())->create();
 
     // The kinds a tenant is offered follow its type, so a hotel is never
     // invited to file something as a table. Both still get Area: a pool, an
     // entrance and a waiting room make sense whatever the business is.
-    expect($hotel->type->locationKinds())->toBe([LocationKind::Room, LocationKind::Area])
-        ->and($restaurant->type->locationKinds())->toBe([LocationKind::Table, LocationKind::Area])
-        ->and($hotel->type->defaultLocationKind())->toBe(LocationKind::Room)
-        ->and($restaurant->type->defaultLocationKind())->toBe(LocationKind::Table);
+    expect($hotel->locationKinds())->toBe([LocationKind::Room, LocationKind::Area])
+        ->and($restaurant->locationKinds())->toBe([LocationKind::Table, LocationKind::Area])
+        ->and($hotel->defaultLocationKind())->toBe(LocationKind::Room)
+        ->and($restaurant->defaultLocationKind())->toBe(LocationKind::Table);
 
     enterTenantPanel($hotel, RoleEnum::Owner);
 
-    $options = $hotel->type->locationKindOptions();
+    $options = $hotel->locationKindOptions();
 
     expect($options)->toHaveKey(LocationKind::Room->value)
         ->and($options)->not->toHaveKey(LocationKind::Table->value);
 });
 
 it('keeps an existing location on its own kind when its tenant type changes', function (): void {
-    $tenant = Tenant::factory()->create(['type' => TenantType::Hotel]);
+    $tenant = Tenant::factory()->ofType(TenantType::factory()->hotel()->create())->create();
     $room = Location::factory()->ofTenant($tenant)->room()->create();
 
     // A tenant that re-registers as a restaurant does not have its rooms
     // rewritten underneath it; the row keeps what it was created as.
-    $tenant->update(['type' => TenantType::Restaurant]);
+    $tenant->update(['tenant_type_id' => TenantType::factory()->restaurant()->create()->id]);
 
     expect($room->fresh()?->kind)->toBe(LocationKind::Room);
 });
 
 it('shows a hotel no Table tab, and a restaurant no Room tab', function (): void {
-    $hotel = Tenant::factory()->create(['type' => TenantType::Hotel]);
+    $hotel = Tenant::factory()->ofType(TenantType::factory()->hotel()->create())->create();
     enterTenantPanel($hotel, RoleEnum::Owner);
 
     // The tabs follow the tenant's type too, not every case of the enum —
@@ -100,8 +100,19 @@ it('shows a hotel no Table tab, and a restaurant no Room tab', function (): void
     expect($tabs)->toBe(['all', LocationKind::Room->value, LocationKind::Area->value]);
 });
 
+it('offers a tenant with no type every kind of location, preselecting none', function (): void {
+    $tenant = Tenant::factory()->create(['tenant_type_id' => null]);
+    enterTenantPanel($tenant, RoleEnum::Owner);
+
+    $tabs = array_keys(componentOf(Livewire::test(ListLocations::class), ListLocations::class)->getTabs());
+
+    expect($tenant->locationKinds())->toBe(LocationKind::cases())
+        ->and($tenant->defaultLocationKind())->toBeNull()
+        ->and($tabs)->toBe(['all', ...array_map(fn (LocationKind $kind): string => $kind->value, LocationKind::cases())]);
+});
+
 it('creates a whole range of locations at once', function (): void {
-    $tenant = Tenant::factory()->create(['type' => TenantType::Hotel]);
+    $tenant = Tenant::factory()->ofType(TenantType::factory()->hotel()->create())->create();
     enterTenantPanel($tenant, RoleEnum::Owner);
 
     Livewire::test(ListLocations::class)

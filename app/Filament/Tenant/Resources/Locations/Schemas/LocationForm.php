@@ -45,11 +45,11 @@ class LocationForm
                         // Only this tenant's type offers, preselected to its
                         // default — plus whatever kind the record already
                         // holds, so a row survives its tenant's type
-                        // changing later (App\Enums\TenantType::locationKinds()).
+                        // changing later (Tenant::locationKinds()).
                         Select::make('kind')
                             ->label(__('panel.locations.kind'))
                             ->options(fn (?Location $record): array => self::kindOptions($record))
-                            ->default(fn (): ?string => self::tenant()?->type->defaultLocationKind()->value)
+                            ->default(fn (): ?string => self::tenant()?->defaultLocationKind()?->value)
                             ->required()
                             ->native(false),
 
@@ -95,7 +95,7 @@ class LocationForm
 
     /**
      * This tenant's type decides which kinds a new location may take
-     * (App\Enums\TenantType::locationKinds()) — plus whatever kind the
+     * (Tenant::locationKinds()) — plus whatever kind the
      * record being edited already holds, so a row survives its tenant's
      * type changing after it was created.
      *
@@ -109,7 +109,7 @@ class LocationForm
     {
         return once(function () use ($record): array {
             $tenant = self::tenant();
-            $options = $tenant instanceof Tenant ? $tenant->type->locationKindOptions() : LocationKind::options();
+            $options = $tenant instanceof Tenant ? $tenant->locationKindOptions() : LocationKind::options();
 
             if ($record?->exists === true && ! array_key_exists($record->kind->value, $options)) {
                 $options[$record->kind->value] = $record->kind->label();

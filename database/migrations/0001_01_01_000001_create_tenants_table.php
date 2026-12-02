@@ -14,7 +14,9 @@ return new class extends Migration
             // The slug is the tenant's subdomain: `t1` serves t1.hospitality.com.
             $table->string('slug');
             $table->string('name');
-            $table->string('type', 32);
+            // Optional, and never deleted out from under a tenant: a type
+            // still linked is refused in the panel, and here as a backstop.
+            $table->foreignId('tenant_type_id')->nullable()->constrained()->restrictOnDelete();
             $table->string('address');
             $table->string('pincode', 16);
             $table->string('email')->nullable();

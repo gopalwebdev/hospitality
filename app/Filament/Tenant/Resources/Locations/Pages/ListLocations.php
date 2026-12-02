@@ -42,11 +42,11 @@ class ListLocations extends ListRecords
     /**
      * All, then one tab per kind **this tenant may actually have**.
      *
-     * Built from TenantType::locationKinds() rather than every case of the
+     * Built from Tenant::locationKinds() rather than every case of the
      * enum, so a hotel does not read a permanently empty "Table 0" tab and a
      * restaurant does not read "Room 0" — which is exactly what iterating the
-     * cases produced. A kind added to the enum still cannot leave a tab
-     * behind, because the list it iterates is the enum's own answer.
+     * cases produced. A tenant with no type is offered every kind, so it
+     * draws a tab for each.
      *
      * @return array<string, Tab>
      */
@@ -59,7 +59,7 @@ class ListLocations extends ListRecords
                 ->deferBadge(),
         ];
 
-        foreach ($this->tenant()->type->locationKinds() as $kind) {
+        foreach ($this->tenant()->locationKinds() as $kind) {
             $tabs[$kind->value] = Tab::make($kind->label())
                 ->icon($kind->icon())
                 ->badge(fn (): int => $this->counts()[$kind->value] ?? 0)
@@ -86,10 +86,10 @@ class ListLocations extends ListRecords
             ->icon(Heroicon::OutlinedNumberedList)
             ->schema([
                 // Only this tenant's type offers — a hotel is never offered
-                // "Table" here either (App\Enums\TenantType::locationKinds()).
+                // "Table" here either (Tenant::locationKinds()).
                 Select::make('kind')
                     ->label(__('panel.locations.kind'))
-                    ->options(fn (): array => $this->tenant()->type->locationKindOptions())
+                    ->options(fn (): array => $this->tenant()->locationKindOptions())
                     ->required()
                     ->native(false),
 

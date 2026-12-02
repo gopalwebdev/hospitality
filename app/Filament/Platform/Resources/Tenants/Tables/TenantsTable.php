@@ -2,7 +2,6 @@
 
 namespace App\Filament\Platform\Resources\Tenants\Tables;
 
-use App\Enums\TenantType;
 use App\Models\Tenant;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
@@ -25,9 +24,10 @@ class TenantsTable
                 TextColumn::make('name')
                     ->searchable()
                     ->sortable(),
-                TextColumn::make('type')
+                TextColumn::make('tenantType.name')
+                    ->label('Type')
                     ->badge()
-                    ->formatStateUsing(fn (TenantType $state): string => $state->label())
+                    ->placeholder('No type')
                     ->sortable(),
                 TextColumn::make('slug')
                     ->label('Subdomain')
@@ -68,8 +68,10 @@ class TenantsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->filters([
-                SelectFilter::make('type')
-                    ->options(TenantType::options()),
+                SelectFilter::make('tenant_type_id')
+                    ->label('Type')
+                    ->relationship('tenantType', 'name')
+                    ->preload(),
                 TernaryFilter::make('is_active')
                     ->label('Open for business'),
             ])

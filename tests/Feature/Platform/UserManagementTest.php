@@ -12,6 +12,8 @@ use App\Notifications\AccountCreatedNotification;
 use App\Notifications\SignInCodeNotification;
 use App\Policies\UserPolicy;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Filament\Forms\Components\CheckboxList;
+use Filament\Support\Enums\Alignment;
 use Illuminate\Support\Facades\Notification;
 use Livewire\Component;
 use Livewire\Features\SupportTesting\Testable;
@@ -60,15 +62,16 @@ it('serves the accounts page to the product team', function (): void {
         ->assertOk();
 });
 
-it('serves the create, view and edit pages to the product team', function (): void {
+it('serves the create and edit pages to the product team, and no view page', function (): void {
     $platform = User::factory()->admin()->create();
     $other = User::factory()->create();
 
     $this->actingAs($platform);
 
     $this->get('http://hospitality.test/dashboard/users/create')->assertOk();
-    $this->get("http://hospitality.test/dashboard/users/{$other->id}")->assertOk();
     $this->get("http://hospitality.test/dashboard/users/{$other->id}/edit")->assertOk();
+
+    expect(UserResource::hasPage('view'))->toBeFalse();
 });
 
 it('keeps a tenant owner off the accounts page', function (): void {
@@ -482,6 +485,65 @@ it('lets the product team keep no tenant at all', function (): void {
     expect($admin->refresh()->name)->toBe('Renamed')
         ->and($admin->isAdmin())->toBeTrue()
         ->and($admin->tenant_id)->toBeNull();
+});
+
+it('saves an account with nothing changed', function (): void {
+    $admin = User::factory()->admin()->create();
+
+    enterProductTeamPanel();
+
+    Livewire::test(EditUser::class, ['record' => $admin->id])
+        ->call('save')
+        ->assertHasNoFormErrors();
+
+    expect($admin->refresh()->isAdmin())->toBeTrue();
+});
+
+it('says who each role is for beside its checkbox', function (): void {
+    enterProductTeamPanel();
+
+    Livewire::test(CreateUser::class)
+        ->assertFormFieldExists('roles', fn (CheckboxList $field): bool => $field->getDescriptions()[RoleEnum::Staff->value] === RoleEnum::Staff->description());
+});
+
+it('asks for no roles once an account is on the product team', function (): void {
+    enterProductTeamPanel();
+
+    // Gate::before grants the product team everything, so a role adds nothing.
+    Livewire::test(CreateUser::class)
+        ->assertFormFieldVisible('roles')
+        ->fillForm(['is_admin' => true])
+        ->assertFormFieldHidden('roles');
+});
+
+it('heads the edit page with the account and where it belongs', function (): void {
+    $tenant = Tenant::factory()->create(['name' => 'Seaview Residency']);
+    $staff = User::factory()->ofTenant($tenant)->create(['name' => 'Asha Nair', 'email' => 'asha@example.com']);
+    enterProductTeamPanel();
+
+    $page = componentOf(Livewire::test(EditUser::class, ['record' => $staff->id]), EditUser::class);
+
+    expect($page->getHeading())->toBe('Asha Nair')
+        ->and($page->getSubheading())->toBe('asha@example.com · Seaview Residency');
+});
+
+it('says a product team account needs no role, rather than leaving a gap', function (): void {
+    $admin = User::factory()->admin()->create();
+    enterProductTeamPanel();
+
+    Livewire::test(EditUser::class, ['record' => $admin->id])
+        ->assertFormFieldHidden('roles')
+        ->assertSee('The product team hold every permission, so they need no role.');
+});
+
+it('pins save and cancel to the foot of every product team page, at its right edge', function (): void {
+    $admin = User::factory()->admin()->create();
+    enterProductTeamPanel();
+
+    $page = componentOf(Livewire::test(EditUser::class, ['record' => $admin->id]), EditUser::class);
+
+    expect($page->areFormActionsSticky())->toBeTrue()
+        ->and($page->getFormActionsAlignment())->toBe(Alignment::End);
 });
 
 it('syncs roles so a permission check answers from the new set immediately', function (): void {

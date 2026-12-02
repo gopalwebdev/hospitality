@@ -4,8 +4,8 @@ namespace App\Models;
 
 use App\Enums\CountryCallingCode;
 use App\Enums\Currency;
+use App\Enums\LocationKind;
 use App\Enums\Role as RoleEnum;
-use App\Enums\TenantType;
 use App\Enums\Weekday;
 use Carbon\CarbonImmutable;
 use Database\Factories\TenantFactory;
@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -26,7 +27,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $id
  * @property string $slug
  * @property string $name
- * @property TenantType $type
+ * @property int|null $tenant_type_id
  * @property string $address
  * @property string $pincode
  * @property string|null $email
@@ -39,13 +40,75 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
  * @property int $max_staff
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
+ * @property-read TenantType|null $tenantType
  */
-#[Fillable(['slug', 'name', 'type', 'address', 'pincode', 'email', 'phone_country_code', 'phone', 'secondary_phone_country_code', 'secondary_phone', 'is_active', 'max_owners', 'max_staff'])]
+#[Fillable(['slug', 'name', 'tenant_type_id', 'address', 'pincode', 'email', 'phone_country_code', 'phone', 'secondary_phone_country_code', 'secondary_phone', 'is_active', 'max_owners', 'max_staff'])]
 #[RouteKey('slug')]
 class Tenant extends Model
 {
     /** @use HasFactory<TenantFactory> */
     use HasFactory;
+
+    /**
+     * @return BelongsTo<TenantType, $this>
+     */
+    public function tenantType(): BelongsTo
+    {
+        return $this->belongsTo(TenantType::class);
+    }
+
+    /**
+     * The kinds of location this tenant may create — a hotel is never offered
+     * "Table". Its type decides; a tenant with no type is offered every kind.
+     *
+     * This only narrows what a *new* location may be created as. An existing
+     * location keeps its kind when the type changes, which is why LocationForm
+     * also offers the record's own kind.
+     *
+     * @return list<LocationKind>
+     */
+    public function locationKinds(): array
+    {
+        $type = $this->resolvedTenantType();
+
+        return $type instanceof TenantType ? array_values($type->location_kinds->all()) : LocationKind::cases();
+    }
+
+    /**
+     * locationKinds(), keyed by stored value, for a select field.
+     *
+     * @return array<string, string>
+     */
+    public function locationKindOptions(): array
+    {
+        $options = [];
+
+        foreach ($this->locationKinds() as $kind) {
+            $options[$kind->value] = $kind->label();
+        }
+
+        return $options;
+    }
+
+    /**
+     * The kind a new location starts as, or null to make whoever adds one choose.
+     */
+    public function defaultLocationKind(): ?LocationKind
+    {
+        return $this->resolvedTenantType()?->default_location_kind;
+    }
+
+    /**
+     * The type, loaded once and kept as the relation rather than lazy loaded.
+     */
+    public function resolvedTenantType(): ?TenantType
+    {
+        if ($this->tenant_type_id === null) {
+            return null;
+        }
+
+        return $this->loadMissing('tenantType')->tenantType;
+    }
 
     /**
      * @return BelongsToMany<User, $this>
@@ -260,7 +323,6 @@ class Tenant extends Model
     protected function casts(): array
     {
         return [
-            'type' => TenantType::class,
             'phone_country_code' => CountryCallingCode::class,
             'secondary_phone_country_code' => CountryCallingCode::class,
             'is_active' => 'boolean',

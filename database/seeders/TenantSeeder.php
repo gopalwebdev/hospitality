@@ -15,7 +15,6 @@ use App\Enums\MenuItemKind;
 use App\Enums\MenuRailType;
 use App\Enums\PaymentDeviceKind;
 use App\Enums\Role;
-use App\Enums\TenantType;
 use App\Enums\Weekday;
 use App\Models\Charge;
 use App\Models\HomeRow;
@@ -32,6 +31,7 @@ use App\Models\MenuItemAddOnGroup;
 use App\Models\MenuRail;
 use App\Models\PaymentDevice;
 use App\Models\Tenant;
+use App\Models\TenantType;
 use App\Models\User;
 use Closure;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
@@ -88,17 +88,20 @@ class TenantSeeder extends Seeder
      *   the same money under a different name. Its rate is 18%, the
      *   hotel-tariff slab, and its prices already include it, the way an
      *   in-room rate card usually quotes.
-     * - **Sunrise Multispecialty Hospital** rounds out `TenantType` — hospital
+     * - **Sunrise Multispecialty Hospital** rounds out the seeded types — hospital
      *   was wholly unseeded — and switches `tax_overrides_item_rates` on, so
      *   every line on its bill is taxed at its own 5% however an item's own
      *   `tax_rate` reads. It is the one seeded tenant demonstrating that.
      *
-     * @var list<array{slug: string, name: string, type: TenantType, address: string, pincode: string, email: string, phone: string, owner_name: string, owner_email: string, staff_name: string, staff_email: string, menus: list<string>, gstin: string, is_union_territory: bool, cgst_rate: int, sgst_rate: int, tax_overrides_item_rates: bool, prices_include_tax: bool}>
+     * @var list<array{slug: string, name: string, type: string, areas: list<string>, address: string, pincode: string, email: string, phone: string, owner_name: string, owner_email: string, staff_name: string, staff_email: string, menus: list<string>, gstin: string, is_union_territory: bool, cgst_rate: int, sgst_rate: int, tax_overrides_item_rates: bool, prices_include_tax: bool}>
      */
     public const array TENANTS = [
         [
             'slug' => 'spice',
-            'type' => TenantType::Restaurant,
+            // A TenantTypeSeeder row, matched by name.
+            'type' => 'Restaurant',
+            // Somewhere other than a room or a table a guest can still order to.
+            'areas' => ['Terrace', 'Entrance'],
             'name' => 'Spice Garden',
             'address' => '12 Mount Road, Chennai',
             'pincode' => '600002',
@@ -119,7 +122,10 @@ class TenantSeeder extends Seeder
         ],
         [
             'slug' => 'seaview',
-            'type' => TenantType::Hotel,
+            // A TenantTypeSeeder row, matched by name.
+            'type' => 'Hotel',
+            // Somewhere other than a room or a table a guest can still order to.
+            'areas' => ['Poolside', 'Reception'],
             'name' => 'Seaview Residency',
             'address' => '4 Beach Road, Puducherry',
             'pincode' => '605001',
@@ -142,7 +148,10 @@ class TenantSeeder extends Seeder
         ],
         [
             'slug' => 'sunrise',
-            'type' => TenantType::Hospital,
+            // A TenantTypeSeeder row, matched by name.
+            'type' => 'Hospital',
+            // Somewhere other than a room or a table a guest can still order to.
+            'areas' => ['Waiting room', 'Reception'],
             'name' => 'Sunrise Multispecialty Hospital',
             'address' => '45 Residency Road, Bengaluru',
             'pincode' => '560025',
@@ -1144,12 +1153,17 @@ class TenantSeeder extends Seeder
      */
     public function run(): void
     {
+        // The types each tenant names, so this seeder also runs on its own.
+        $this->call(TenantTypeSeeder::class);
+
+        $types = TenantType::query()->pluck('id', 'name');
+
         foreach (self::TENANTS as $definition) {
             $tenant = Tenant::query()->updateOrCreate(
                 ['slug' => $definition['slug']],
                 [
                     'name' => $definition['name'],
-                    'type' => $definition['type'],
+                    'tenant_type_id' => $types[$definition['type']] ?? null,
                     'address' => $definition['address'],
                     'pincode' => $definition['pincode'],
                     'email' => $definition['email'],
@@ -1203,7 +1217,7 @@ class TenantSeeder extends Seeder
 
             $this->seedCharges($tenant, self::CHARGES[$definition['slug']], $menus);
 
-            $this->seedLocations($tenant, $definition['type']);
+            $this->seedLocations($tenant, $definition['areas']);
 
             $this->seedPaymentDevices($tenant);
         }
@@ -1324,16 +1338,17 @@ class TenantSeeder extends Seeder
     }
 
     /**
-     * A handful of locations for this tenant, keyed off what kind of business
-     * it is — TenantType::defaultLocationKind() reads only here, to pick
-     * sensible starting data; the type stays freely editable afterwards — plus
-     * a couple of delivery points every tenant gets regardless of kind.
+     * A handful of locations for this tenant, of the kind its type starts a
+     * new location as, plus a couple of areas that read sensibly for this
+     * kind of business (a hospital has no poolside).
      * Matched on the English name, like everything else here, so re-seeding
      * tops nothing up twice.
+     *
+     * @param  list<string>  $areas
      */
-    private function seedLocations(Tenant $tenant, TenantType $type): void
+    private function seedLocations(Tenant $tenant, array $areas): void
     {
-        $kind = $type->defaultLocationKind();
+        $kind = $tenant->defaultLocationKind() ?? LocationKind::Area;
 
         $primary = match ($kind) {
             LocationKind::Room => ['Room 101', 'Room 102', 'Room 103', 'Room 104', 'Room 105'],
@@ -1351,15 +1366,6 @@ class TenantSeeder extends Seeder
                 ['tenant_id' => $tenant->getKey()],
             );
         }
-
-        // Somewhere other than a room or a table that a guest can still order
-        // to. What reads sensibly depends on the business — a hospital has no
-        // poolside — so the starting pair follows the type, like the kind above.
-        $areas = match ($type) {
-            TenantType::Hotel => ['Poolside', 'Reception'],
-            TenantType::Restaurant => ['Terrace', 'Entrance'],
-            TenantType::Hospital => ['Waiting room', 'Reception'],
-        };
 
         foreach ($areas as $position => $name) {
             $this->firstOrCreateByEnglishName(

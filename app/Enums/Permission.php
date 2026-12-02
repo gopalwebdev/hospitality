@@ -71,7 +71,7 @@ enum Permission: string
      * The category this permission is shown under.
      *
      * Derived from the name rather than listed case by case, so a declared
-     * permission and one added from the panel are grouped by the same rule.
+     * permission and a leftover one are grouped by the same rule.
      */
     public function group(): PermissionGroup
     {
@@ -101,6 +101,35 @@ enum Permission: string
         return Str::of($ability)->replace('-', ' ')->headline()
             ->append(' ', Str::of($subject)->headline()->toString())
             ->toString();
+    }
+
+    /**
+     * What holding this permission lets someone do, in a line.
+     *
+     * Shown beside each checkbox on the role form, so a role can be built
+     * without knowing what the `subject.ability` names mean.
+     */
+    public function description(): string
+    {
+        return match ($this) {
+            self::MenuView => 'Read the menu: categories, items, combos and add-ons.',
+            self::MenuManage => 'Add, change, arrange and remove menus and everything on them.',
+            self::OrderCreate => 'Place an order.',
+            self::OrderViewOwn => 'See the orders they placed themselves.',
+            self::OrderViewAny => 'See every order at the tenant.',
+            self::OrderManage => 'Accept, advance, change and cancel orders.',
+            self::PaymentView => 'See what has been paid on an order, how, and by whom.',
+            self::PaymentRecord => 'Take a payment against one or more orders.',
+            self::PaymentVoid => 'Reverse a payment that was already taken.',
+            self::UserManage => 'Add people to the tenant, set their roles and remove them.',
+            self::StorefrontView => 'See the home screen guests land on.',
+            self::StorefrontManage => 'Arrange the home screen: rows, tiles, images and links.',
+            self::SettingsManage => 'Change the tenant\'s settings, charges, tax codes and card machines.',
+            self::LocationManage => 'Add and arrange rooms, tables and areas.',
+            self::TenantManage => 'Create, suspend and delete tenants.',
+            self::RoleManage => 'Decide what each role is allowed to do.',
+            self::PermissionManage => 'See the permission list and tidy up unused ones.',
+        };
     }
 
     /**
