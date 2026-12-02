@@ -36,6 +36,7 @@ use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Once;
 use LogicException;
 
 class LocationsTable
@@ -191,6 +192,8 @@ class LocationsTable
                     return;
                 }
 
+                Once::flush();
+
                 Notification::make()
                     ->title(__('panel.orders.payment_recorded'))
                     ->success()
@@ -222,12 +225,19 @@ class LocationsTable
      * orders select's options and its default, and the amount field's
      * default, ask for the same list while one modal is built.
      *
+     * The memo is keyed by the location's id, not the model instance: Filament
+     * re-fetches an action's record before running it, so the same location
+     * arrives as a second instance. The settle action flushes it once a
+     * payment is written, so the redrawn row reads what is now owed.
+     *
      * @return Collection<int, Order>
      */
     private static function outstandingOrders(Location $location): Collection
     {
+        $locationId = $location->getKey();
+
         return once(fn (): Collection => Order::query()
-            ->where('location_id', $location->getKey())
+            ->where('location_id', $locationId)
             ->live()
             ->unsettled()
             ->withSum('livePaymentAllocations as amount_paid', 'amount')

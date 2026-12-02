@@ -37,7 +37,13 @@ class DuplicateQueryException extends RuntimeException
      */
     public static function applicationOrigin(): ?string
     {
-        foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+        $backtrace = debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS);
+
+        if (self::isFilamentReverifyingTheActionRecord($backtrace)) {
+            return null;
+        }
+
+        foreach ($backtrace as $frame) {
             $file = $frame['file'] ?? null;
 
             if (! is_string($file) || ! str_starts_with($file, app_path())) {
@@ -58,5 +64,26 @@ class DuplicateQueryException extends RuntimeException
         }
 
         return null;
+    }
+
+    /**
+     * Whether Filament is re-reading a table action's record before running it.
+     *
+     * Since 5.12.4 Filament, as a security fix, flushes a table's cached rows
+     * and fetches the action's record again so an action never runs against a
+     * row that is gone or was swapped. The repeat is Filament's on purpose, even
+     * though the closures it re-runs live in app/.
+     *
+     * @param  array<int, array{function?: string, class?: string}>  $backtrace
+     */
+    private static function isFilamentReverifyingTheActionRecord(array $backtrace): bool
+    {
+        foreach ($backtrace as $frame) {
+            if (($frame['function'] ?? null) === 'refreshMountedActionTableRecord') {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
